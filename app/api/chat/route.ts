@@ -4,6 +4,7 @@ import pdf from "pdf-parse";
 import mammoth from "mammoth";
 import { checkRateLimit, monitoredApi } from "../../lib/api-monitor";
 import { researchWeb, searchImages, searchWeb, shouldSearchWeb } from "../../lib/internet-search";
+import { getDailyUsage, isAdmin, reserveDailyUsage, usageSnapshot } from "../../lib/usage-limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -50,6 +51,10 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   const attachments = Array.isArray(body?.attachments) ? body.attachments : [];
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 50) {
     return Response.json({ error: "Xabarlar formati noto'g'ri.", requestId }, { status: 400 });
+  }
+  const userMessageCount = messages.filter((message: any) => message?.role === "user").length;
+  if (userMessageCount > 30) {
+    return Response.json({ error: "Bu chatdagi 30 ta xabar limiti tugadi. Davom etish uchun yangi chat oching.", limitReached: "chat", requestId }, { status: 429, headers: { "Cache-Control": "no-store" } });
   }
   if (!messages.every((message: any) =>
     message &&
@@ -134,6 +139,25 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     return Response.json({ error: fileError?.message || "Faylni o‘qib bo‘lmadi.", requestId }, { status: 400 });
   }
   if (imageParts.length > 3) return Response.json({ error: "Bir xabarda ko‘pi bilan 3 ta rasm yuboring.", requestId }, { status: 400 });
+
+  const guestId = typeof body?.guestId === "string" ? body.guestId.slice(0, 100) : "";
+  const identity = session?.user?.email
+    ? "user:" + session.user.email.toLowerCase()
+    : "guest:" + (guestId || ip);
+  const adminUser = isAdmin(session?.user?.email);
+  let dailyUsed = adminUser ? 0 : await getDailyUsage(identity);
+  if (!adminUser) {
+    try {
+      dailyUsed = await reserveDailyUsage(identity);
+    } catch (usageError) {
+      return Response.json({ error: usageError instanceof Error ? usageError.message : "Foydalanish limitini tekshirib bo‘lmadi.", requestId }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+    if (dailyUsed < 0) {
+      const current = await getDailyUsage(identity);
+      return Response.json({ error: "Bugungi 50 ta so‘rov limitingiz tugadi. Limit Toshkent vaqti bilan 00:00 da yangilanadi.", limitReached: "daily", usage: usageSnapshot(current, userMessageCount), requestId }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    }
+  }
+  const currentUsage = usageSnapshot(dailyUsed, userMessageCount, adminUser);
   const groqMessages = messages.map((message: any, index: number) => {
     if (index === messages.length - 1 && (imageParts.length || documentContext)) {
       const textContent = message.content + (documentContext ? "\n\nBiriktirilgan hujjat matni quyida. Hujjatni tahlil qilib, foydalanuvchi savoliga javob ber:\n" + documentContext : "");
