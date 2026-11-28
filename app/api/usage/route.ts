@@ -1,0 +1,17 @@
+import { auth } from "../../../auth";
+import { getDailyUsage, isAdmin, usageSnapshot } from "../../lib/usage-limits";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const session = await auth();
+  const url = new URL(request.url);
+  const guestId = url.searchParams.get("guestId") || "";
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const identity = session?.user?.email ? "user:" + session.user.email.toLowerCase() : "guest:" + (guestId || ip);
+  const admin = isAdmin(session?.user?.email);
+  const chatUsed = Math.max(0, Math.min(30, Number(url.searchParams.get("chatUsed")) || 0));
+  const dailyUsed = admin ? 0 : await getDailyUsage(identity);
+  return Response.json({ usage: usageSnapshot(dailyUsed, chatUsed, admin), storage: process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL ? "redis" : "local" }, { headers: { "Cache-Control": "no-store" } });
+}
