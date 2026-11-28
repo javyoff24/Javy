@@ -335,13 +335,13 @@ export async function searchWeb(query: string, limit = 7): Promise<WebSearchResu
   }});
   if (process.env.BRAVE_SEARCH_API_KEY) providers.push({ name:"Brave Search", run:async()=>{
     const url=new URL("https://api.search.brave.com/res/v1/web/search");url.searchParams.set("q",effectiveQuery);url.searchParams.set("count","8");if(recent)url.searchParams.set("freshness","pw");
-    const response=await fetch(url.toString(),{headers:{...SEARCH_HEADERS,Accept:"application/json","X-Subscription-Token":process.env.BRAVE_SEARCH_API_KEY},cache:"no-store",signal:AbortSignal.timeout(FETCH_TIMEOUT)});
+    const response=await fetch(url.toString(),{headers:{...SEARCH_HEADERS,Accept:"application/json","X-Subscription-Token":process.env.BRAVE_SEARCH_API_KEY!},cache:"no-store",signal:AbortSignal.timeout(FETCH_TIMEOUT)});
     if(!response.ok)throw new Error("Brave HTTP "+response.status);
     const data:any=await response.json();
     return (Array.isArray(data?.web?.results)?data.web.results:[]).map((item:any)=>({title:String(item.title||""),url:String(item.url||""),snippet:String(item.description||"").slice(0,500),domain:domainOf(String(item.url||""))})).filter((item:WebSearchResult)=>/^https?:\/\//i.test(item.url)&&item.title);
   }});
   if (process.env.SERPER_API_KEY) providers.push({ name:"Serper", run:async()=>{
-    const response=await fetch("https://google.serper.dev/search",{method:"POST",headers:{"Content-Type":"application/json","X-API-KEY":process.env.SERPER_API_KEY},body:JSON.stringify({q:effectiveQuery,num:8,...(recent?{tbs:"qdr:w"}:{})}),cache:"no-store",signal:AbortSignal.timeout(FETCH_TIMEOUT)});
+    const response=await fetch("https://google.serper.dev/search",{method:"POST",headers:{"Content-Type":"application/json","X-API-KEY":process.env.SERPER_API_KEY!},body:JSON.stringify({q:effectiveQuery,num:8,...(recent?{tbs:"qdr:w"}:{})}),cache:"no-store",signal:AbortSignal.timeout(FETCH_TIMEOUT)});
     if(!response.ok)throw new Error("Serper HTTP "+response.status);
     const data:any=await response.json();
     return (Array.isArray(data?.organic)?data.organic:[]).map((item:any)=>({title:String(item.title||""),url:String(item.link||""),snippet:String(item.snippet||"").slice(0,500),domain:domainOf(String(item.link||""))})).filter((item:WebSearchResult)=>/^https?:\/\//i.test(item.url)&&item.title);
