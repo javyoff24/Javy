@@ -6,6 +6,7 @@ import { checkRateLimit, monitoredApi } from "../../lib/api-monitor";
 import { researchWeb, searchImages, searchWeb, shouldSearchWeb } from "../../lib/internet-search";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const MODEL_PRESETS: Record<string,{model:string;reasoning:"low"|"medium"|"high";prompt:string}> = {
