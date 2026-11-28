@@ -293,64 +293,82 @@ export async function searchWeb(query: string, limit = 7): Promise<WebSearchResu
   const params = new URLSearchParams({ q: effectiveQuery });
   if (recent) params.set("df", "w");
 
-  const providers = [
-    async () => {
+  const providers: { name: string; run: () => Promise<WebSearchResult[]> }[] = [
+    { name: "Google News", run: async () => {
       const url = new URL("https://news.google.com/rss/search");
       url.searchParams.set("q", effectiveQuery);
-      url.searchParams.set("hl", "uz");
-      url.searchParams.set("gl", "UZ");
-      url.searchParams.set("ceid", "UZ:uz");
-      const xml = await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml");
-      return parseBingRss(xml, limit);
-    },
-    async () => {
-      const url = "https://html.duckduckgo.com/html/?" + params.toString();
-      const html = await fetchText(url, "text/html,application/xhtml+xml");
-      return parseDuckDuckGo(html, limit);
-    },
-    async () => {
-      const url = "https://lite.duckduckgo.com/lite/?" + params.toString();
-      const html = await fetchText(url, "text/html,application/xhtml+xml");
-      return extractAnchorResults(html, limit);
-    },
-    async () => {
+      url.searchParams.set("hl", "uz"); url.searchParams.set("gl", "UZ"); url.searchParams.set("ceid", "UZ:uz");
+      return parseBingRss(await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml"), 10);
+    }},
+    { name: "DuckDuckGo", run: async () => parseDuckDuckGo(await fetchText("https://html.duckduckgo.com/html/?" + params.toString(), "text/html,application/xhtml+xml"), 10) },
+    { name: "DuckDuckGo Lite", run: async () => extractAnchorResults(await fetchText("https://lite.duckduckgo.com/lite/?" + params.toString(), "text/html,application/xhtml+xml"), 10) },
+    { name: "Bing RSS", run: async () => {
       const url = new URL("https://www.bing.com/search");
-      url.searchParams.set("format", "rss");
-      url.searchParams.set("q", effectiveQuery);
-      const xml = await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml");
-      return parseBingRss(xml, limit);
-    },
+      url.searchParams.set("format", "rss"); url.searchParams.set("q", effectiveQuery);
+      return parseBingRss(await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml"), 10);
+    }},
+    { name: "Wikipedia", run: async () => {
+      const languages = /o['’ʻ]?zbek|uzbek|o‘zbekiston/i.test(effectiveQuery) ? ["uz", "en"] : ["en", "uz"];
+      const responses = await Promise.allSettled(languages.map(async (language) => {
+        const url = new URL("https://" + language + ".wikipedia.org/w/api.php");
+        url.searchParams.set("action","query"); url.searchParams.set("list","search");
+        url.searchParams.set("srsearch",effectiveQuery); url.searchParams.set("srlimit","6");
+        url.searchParams.set("format","json"); url.searchParams.set("utf8","1");
+        const response = await fetch(url.toString(), { headers:{...SEARCH_HEADERS,Accept:"application/json"}, cache:"no-store", signal:AbortSignal.timeout(FETCH_TIMEOUT) });
+        if (!response.ok) throw new Error("Wikipedia HTTP " + response.status);
+        const data:any = await response.json();
+        return (Array.isArray(data?.query?.search) ? data.query.search : []).map((item:any) => ({
+          title:cleanText(String(item.title||"")),
+          url:"https://"+language+".wikipedia.org/wiki/"+encodeURIComponent(String(item.title||"").replace(/ /g,"_")),
+          snippet:cleanText(String(item.snippet||"")).slice(0,500), domain:language+".wikipedia.org"
+        })).filter((item:WebSearchResult)=>item.title);
+      }));
+      return responses.flatMap(result=>result.status==="fulfilled"?result.value:[]);
+    }},
   ];
 
-  const settled = await Promise.allSettled(providers.map((provider) => provider()));
-  const merged: WebSearchResult[] = [];
-  const seen = new Set<string>();
-  for (const result of settled) {
-    if (result.status !== "fulfilled") continue;
-    // Filter each provider before applying the result limit, so irrelevant early
-    // results cannot prevent later providers from contributing useful matches.
-    const providerRelevant = filterRelevantResults(effectiveQuery, result.value, broadNews);
-    for (const item of providerRelevant) {
-      if (!seen.has(item.url)) {
-        merged.push(item);
-        seen.add(item.url);
-      }
-      if (merged.length >= Math.min(Math.max(limit, 1), 10)) break;
+  if (process.env.TAVILY_API_KEY) providers.push({ name:"Tavily", run:async()=>{
+    const response=await fetch("https://api.tavily.com/search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({api_key:process.env.TAVILY_API_KEY,query:effectiveQuery,topic:recent?"news":"general",search_depth:"advanced",max_results:8,include_answer:false}),cache:"no-store",signal:AbortSignal.timeout(FETCH_TIMEOUT)});
+    if(!response.ok) throw new Error("Tavily HTTP "+response.status);
+    const data:any=await response.json();
+    return (Array.isArray(data?.results)?data.results:[]).map((item:any)=>({title:String(item.title||""),url:String(item.url||""),snippet:String(item.content||"").slice(0,500),domain:domainOf(String(item.url||"")),...(item.published_date?{publishedAt:String(item.published_date)}:{})})).filter((item:WebSearchResult)=>/^https?:\/\//i.test(item.url)&&item.title);
+  }});
+  if (process.env.BRAVE_SEARCH_API_KEY) providers.push({ name:"Brave Search", run:async()=>{
+    const url=new URL("https://api.search.brave.com/res/v1/web/search");url.searchParams.set("q",effectiveQuery);url.searchParams.set("count","8");if(recent)url.searchParams.set("freshness","pw");
+    const response=await fetch(url.toString(),{headers:{...SEARCH_HEADERS,Accept:"application/json","X-Subscription-Token":process.env.BRAVE_SEARCH_API_KEY},cache:"no-store",signal:AbortSignal.timeout(FETCH_TIMEOUT)});
+    if(!response.ok)throw new Error("Brave HTTP "+response.status);
+    const data:any=await response.json();
+    return (Array.isArray(data?.web?.results)?data.web.results:[]).map((item:any)=>({title:String(item.title||""),url:String(item.url||""),snippet:String(item.description||"").slice(0,500),domain:domainOf(String(item.url||""))})).filter((item:WebSearchResult)=>/^https?:\/\//i.test(item.url)&&item.title);
+  }});
+  if (process.env.SERPER_API_KEY) providers.push({ name:"Serper", run:async()=>{
+    const response=await fetch("https://google.serper.dev/search",{method:"POST",headers:{"Content-Type":"application/json","X-API-KEY":process.env.SERPER_API_KEY},body:JSON.stringify({q:effectiveQuery,num:8,...(recent?{tbs:"qdr:w"}:{})}),cache:"no-store",signal:AbortSignal.timeout(FETCH_TIMEOUT)});
+    if(!response.ok)throw new Error("Serper HTTP "+response.status);
+    const data:any=await response.json();
+    return (Array.isArray(data?.organic)?data.organic:[]).map((item:any)=>({title:String(item.title||""),url:String(item.link||""),snippet:String(item.snippet||"").slice(0,500),domain:domainOf(String(item.link||""))})).filter((item:WebSearchResult)=>/^https?:\/\//i.test(item.url)&&item.title);
+  }});
+
+  const settled=await Promise.allSettled(providers.map(provider=>provider.run()));
+  const terms=searchTokens(effectiveQuery);
+  const merged=new Map<string,WebSearchResult>();
+  for(const result of settled){
+    if(result.status!=="fulfilled")continue;
+    for(const item of filterRelevantResults(effectiveQuery,result.value,broadNews)){
+      const canonical=item.url.replace(/#.*$/,"").replace(/\/$/,"").toLowerCase();
+      if(canonical&&!merged.has(canonical))merged.set(canonical,item);
     }
-    if (merged.length >= Math.min(Math.max(limit, 1), 10)) break;
   }
-  const relevant = filterRelevantResults(effectiveQuery, merged, broadNews);
-  if (relevant.length) {
-    cache.set(key, { expiresAt: Date.now() + CACHE_TTL, results: relevant });
-    if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value as string);
-  } else {
-    console.error(JSON.stringify({
-      type: "javy_search_empty",
-      providers: settled.map((result, index) => ({ name: ["google-news-rss", "duckduckgo-html", "duckduckgo-lite", "bing-rss"][index], status: result.status, error: result.status === "rejected" ? String(result.reason).slice(0, 180) : null })),
-    }));
-  }
-  if (merged.length && !relevant.length) {
-    console.warn(JSON.stringify({ type: "javy_search_irrelevant_results_filtered", query: normalized, received: merged.length }));
+  const score=(item:WebSearchResult)=>{
+    const title=item.title.toLocaleLowerCase("uz"), body=(item.snippet+" "+item.domain).toLocaleLowerCase("uz");
+    const titleMatches=terms.filter(term=>title.includes(term)).length;
+    const bodyMatches=terms.filter(term=>body.includes(term)).length;
+    return (terms.length?titleMatches/terms.length*3+bodyMatches/terms.length:0)+(title?0.2:0)+(item.publishedAt?0.15:0);
+  };
+  const relevant=[...merged.values()].sort((a,b)=>score(b)-score(a)).slice(0,Math.min(Math.max(limit,1),12));
+  if(relevant.length){
+    cache.set(key,{expiresAt:Date.now()+CACHE_TTL,results:relevant});
+    if(cache.size>MAX_CACHE)cache.delete(cache.keys().next().value as string);
+  }else{
+    console.error(JSON.stringify({type:"javy_search_empty",providers:settled.map((result,index)=>({name:providers[index].name,status:result.status,error:result.status==="rejected"?String(result.reason).slice(0,180):null}))}));
   }
   return relevant;
 }
