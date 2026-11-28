@@ -11,7 +11,7 @@ export type WebSearchResult = {
 const cache = new Map<string, { expiresAt: number; results: WebSearchResult[] }>();
 const CACHE_TTL = 5 * 60 * 1000;
 const MAX_CACHE = 150;
-const FETCH_TIMEOUT = 7500;
+const FETCH_TIMEOUT = 11000;
 
 function decodeHtml(value: string): string {
   return value
@@ -25,7 +25,10 @@ function decodeHtml(value: string): string {
 }
 
 function cleanText(value: string): string {
-  return decodeHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "))
+  return decodeHtml(value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " "))
     .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
 }
@@ -294,10 +297,16 @@ export async function searchWeb(query: string, limit = 7): Promise<WebSearchResu
   if (recent) params.set("df", "w");
 
   const providers: { name: string; run: () => Promise<WebSearchResult[]> }[] = [
-    { name: "Google News", run: async () => {
+    { name: "Google News UZ", run: async () => {
       const url = new URL("https://news.google.com/rss/search");
       url.searchParams.set("q", effectiveQuery);
       url.searchParams.set("hl", "uz"); url.searchParams.set("gl", "UZ"); url.searchParams.set("ceid", "UZ:uz");
+      return parseBingRss(await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml"), 10);
+    }},
+    { name: "Google News EN", run: async () => {
+      const url = new URL("https://news.google.com/rss/search");
+      url.searchParams.set("q", effectiveQuery);
+      url.searchParams.set("hl", "en-US"); url.searchParams.set("gl", "US"); url.searchParams.set("ceid", "US:en");
       return parseBingRss(await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml"), 10);
     }},
     { name: "DuckDuckGo", run: async () => parseDuckDuckGo(await fetchText("https://html.duckduckgo.com/html/?" + params.toString(), "text/html,application/xhtml+xml"), 10) },
@@ -305,6 +314,11 @@ export async function searchWeb(query: string, limit = 7): Promise<WebSearchResu
     { name: "Bing RSS", run: async () => {
       const url = new URL("https://www.bing.com/search");
       url.searchParams.set("format", "rss"); url.searchParams.set("q", effectiveQuery);
+      return parseBingRss(await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml"), 10);
+    }},
+    { name: "Yahoo RSS", run: async () => {
+      const url = new URL("https://search.yahoo.com/rss");
+      url.searchParams.set("p", effectiveQuery);
       return parseBingRss(await fetchText(url.toString(), "application/rss+xml,application/xml,text/xml"), 10);
     }},
     { name: "Wikipedia", run: async () => {
