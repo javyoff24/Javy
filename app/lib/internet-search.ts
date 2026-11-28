@@ -366,7 +366,9 @@ export async function searchWeb(query: string, limit = 7): Promise<WebSearchResu
   const merged=new Map<string,WebSearchResult>();
   for(const result of settled){
     if(result.status!=="fulfilled")continue;
-    for(const item of filterRelevantResults(effectiveQuery,result.value,broadNews)){
+    const filtered = filterRelevantResults(effectiveQuery,result.value,broadNews);
+    const usable = filtered.length ? filtered : result.value;
+    for(const item of usable){
       const canonical=item.url.replace(/#.*$/,"").replace(/\/$/,"").toLowerCase();
       if(canonical&&!merged.has(canonical))merged.set(canonical,item);
     }
