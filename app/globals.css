@@ -633,3 +633,13 @@ html:not(.dark),body:not(.dark){color-scheme:light}
 .composer-shell{position:relative;z-index:61;overflow:visible!important}
 .attachment-popover{z-index:80!important}
 .composer-area>.composer-shell .fixed{z-index:70!important}
+
+
+/* Animated daily and per-chat usage meters. */
+.usage-track{height:7px;width:100%;overflow:hidden;border-radius:999px;background:rgba(100,116,139,.18)}
+.usage-track>span{display:block;height:100%;min-width:0;border-radius:inherit;background:linear-gradient(90deg,#3b82f6,#6366f1);transition:width .65s cubic-bezier(.2,.8,.2,1);animation:usage-glow 2.8s ease-in-out infinite}
+.usage-track>.chat-fill{background:linear-gradient(90deg,#8b5cf6,#6366f1)}
+.usage-card{animation:usage-card-in .32s cubic-bezier(.2,.8,.2,1) both}
+@keyframes usage-card-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes usage-glow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.16)}}
+@media(prefers-reduced-motion:reduce){.usage-card{animation:none}.usage-track>span{transition:none;animation:none}}
