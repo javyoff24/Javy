@@ -8,9 +8,10 @@ export async function GET(request: Request) {
   const session = await auth();
   const url = new URL(request.url);
   const guestId = url.searchParams.get("guestId") || "";
+  const guestName = url.searchParams.get("guestName") || "";
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const identity = session?.user?.email ? "user:" + session.user.email.toLowerCase() : "guest:" + (guestId || ip);
-  const admin = isAdmin(session?.user?.email);
+  const admin = isAdmin(session?.user?.email, guestName);
   const chatUsed = Math.max(0, Math.min(30, Number(url.searchParams.get("chatUsed")) || 0));
   const hourlyUsed = admin ? 0 : await getHourlyUsage(identity);
   return Response.json({ usage: usageSnapshot(hourlyUsed, chatUsed, admin), storage: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_KV_REST_API_URL || process.env.KV_REST_API_URL ? "redis" : "local" }, { headers: { "Cache-Control": "no-store" } });
