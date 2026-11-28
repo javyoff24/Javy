@@ -27,7 +27,8 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   }
 
   const apiKey = process.env.GROQ_API_KEY?.trim();
-  if (!apiKey) {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey && !geminiKey) {
     return Response.json(
       { error: "Vercel Environment Variables bo'limida GROQ_API_KEY sozlanmagan.", requestId },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -158,7 +159,8 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     }
   }
   const currentUsage = usageSnapshot(hourlyUsed, userMessageCount, adminUser);
-  const groqMessages = messages.map((message: any, index: number) => {
+  // Send only the latest 12 turns and cap old text to reduce prompt-token usage.
+  const groqMessages = messages.slice(-12).map((message: any, index: number, recent: any[]) => {
     if (index === messages.length - 1 && (imageParts.length || documentContext)) {
       const textContent = message.content + (documentContext ? "\n\nBiriktirilgan hujjat matni quyida. Hujjatni tahlil qilib, foydalanuvchi savoliga javob ber:\n" + documentContext : "");
       return {
@@ -169,7 +171,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
         ],
       };
     }
-    return { role: message.role, content: message.content };
+    return { role: message.role, content: message.content.slice(-7000) };
   });
 
   const selectedPreset = typeof body.model === "string" ? MODEL_PRESETS[body.model] : undefined;
@@ -267,7 +269,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     const completion = await groq.chat.completions.create({
       model,
       temperature: 1,
-      max_completion_tokens: 4096,
+      max_completion_tokens: 3072,
       reasoning_effort: modelPreset.reasoning,
       stream: true,
       messages: baseMessages,
@@ -325,6 +327,56 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     const providerMessage = typeof error?.error?.message === "string"
       ? error.error.message
       : typeof error?.message === "string" ? error.message : "";
+    // Automatic free-tier backup: Gemini 2.5 Flash-Lite (Google AI Studio).
+    if ((status === 429 || status >= 500 || !apiKey) && geminiKey && !imageParts.length) {
+      try {
+        const geminiContents = groqMessages.map((item: any) => ({
+          role: item.role === "assistant" ? "model" : "user",
+          parts: [{ text: String(item.content || "").slice(-7000) }],
+        }));
+        const backupResponse = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: customPrompt + "\\n\\n" + BASE_PROMPT + "\\n" + modelPreset.prompt }] },
+              contents: geminiContents,
+              generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
+            }),
+            signal: AbortSignal.timeout(45000),
+          },
+        );
+        if (backupResponse.ok) {
+          const backupData = await backupResponse.json();
+          const backupText = (backupData?.candidates?.[0]?.content?.parts || [])
+            .map((part: any) => typeof part.text === "string" ? part.text : "")
+            .join("");
+          if (backupText.trim()) {
+            const encoder = new TextEncoder();
+            const stream = new ReadableStream<Uint8Array>({
+              start(controller) {
+                const send = (payload: unknown) => controller.enqueue(encoder.encode("data: " + JSON.stringify(payload) + "\\n\\n"));
+                send({ type: "delta", content: backupText });
+                send({ type: "done", sources: [], images: [], searchAttempted: searchRequested, searchUsed: false, searchFailed: searchRequested, requestId, usage: currentUsage, provider: "gemini" });
+                controller.close();
+              },
+            });
+            return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" } });
+          }
+        }
+        console.error(JSON.stringify({ type: "javy_gemini_fallback_failed", requestId, status: backupResponse.status }));
+      } catch (backupError) {
+        console.error(JSON.stringify({ type: "javy_gemini_fallback_error", requestId, message: backupError instanceof Error ? backupError.message.slice(0, 300) : String(backupError) }));
+      }
+    }
+    if (status === 429 || status >= 500) {
+      return Response.json(
+        { error: "Javy limit tugadi", limitReached: "provider", canContinue: true, requestId },
+        { status: 429, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     console.error(JSON.stringify({
       type: "javy_groq_error",
       requestId,
