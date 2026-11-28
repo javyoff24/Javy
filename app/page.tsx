@@ -199,6 +199,7 @@ export default function Home() {
   const [analyzingImage,setAnalyzingImage] = useState(false);
   const [speakingIndex,setSpeakingIndex] = useState<number|null>(null);
   const [error,setError] = useState("");
+  const [providerLimit,setProviderLimit] = useState(false);
   const abortRef = useRef<AbortController|null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const active = chats.find(c=>c.id===activeId);
@@ -351,7 +352,7 @@ export default function Home() {
     const controller=new AbortController();abortRef.current=controller;
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({messages:next.map((m:any)=>({role:m.role,content:m.content})),attachments:filePayload,model,systemPrompt:prompt,memory,guestName:localStorage.getItem("javy-guest-name")||"",guestId})});
-      if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Server bilan bog'lanib bo'lmadi.");}
+      if(!response.ok){const data=await response.json().catch(()=>({}));if(data.limitReached==="provider")setProviderLimit(true);throw new Error(data.error||"Server bilan bog'lanib bo'lmadi.");}
       if (!response.body) throw new Error("Streaming javob oqimi mavjud emas.");
       const reader=response.body.getReader();
       const decoder=new TextDecoder();
@@ -377,7 +378,7 @@ export default function Home() {
       const sources=Array.isArray(meta.sources)?meta.sources:[];
       const images=Array.isArray(meta.images)?meta.images.filter((image:any)=>typeof image.imageUrl==="string"&&/^https?:\/\//i.test(image.imageUrl)):[];
       updateChat(id,c=>({...c,messages:c.messages.map((m,i)=>i===c.messages.length-1?{...m,content:fullAnswer,sources:sources.filter((s:any)=>typeof s.url==="string"&&/^https?:\/\//i.test(s.url)).map((s:any)=>({title:s.title||s.domain||"Manba",url:s.url,domain:s.domain||new URL(s.url).hostname.replace(/^www\\./,"")})),images,searchStatus:meta.searchAttempted?(meta.searchFailed?"failed":"success"):undefined}:m),updatedAt:Date.now()}));
-    } catch(e:any) { if(e.name!=="AbortError"){setError(e.message||"Tarmoq xatosi.");} }
+    } catch(e:any) { if(e.name!=="AbortError" && e.message!=="Javy limit tugadi"){setError(e.message||"Tarmoq xatosi.");} }
     finally {setBusy(false);setSearching(false);setAnalyzingImage(false);abortRef.current=null;void refreshUsage();}
   }
   function stop(){abortRef.current?.abort();setBusy(false);}
@@ -447,6 +448,14 @@ export default function Home() {
   function saveSettings(){localStorage.setItem("javy-model",model);localStorage.setItem("javy-prompt",prompt);localStorage.setItem("javy-memory-v1",memory.trim().slice(0,5000));setMemory(memory.trim().slice(0,5000));setSettings(false);}
 
   return <main className={dark?"dark":""}>
+    {providerLimit&&<div className="fixed inset-0 z-[120] flex items-center justify-center bg-white/95 px-6 text-center backdrop-blur-sm dark:bg-[#17181c]/95">
+      <div className="mx-auto flex w-full max-w-md flex-col items-center">
+        <div className="mb-6 grid h-20 w-20 place-items-center rounded-3xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300"><Zap size={38}/></div>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">Javy limit tugadi</h1>
+        <p className="mt-3 max-w-sm text-sm leading-6 text-slate-500 dark:text-slate-400">Asosiy va zaxira AI modellari hozircha javob bera olmayapti. Birozdan keyin davom etib ko'ring.</p>
+        <button type="button" onClick={()=>{setProviderLimit(false);regenerate();}} className="mt-8 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-blue-600 px-8 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[.98]"><RefreshCw size={17}/> Davom etish</button>
+      </div>
+    </div>}
     <div className="app-shell flex h-[100dvh] overflow-hidden bg-white text-slate-800 dark:bg-[#17181c] dark:text-slate-100">
       {sidebar&&<button aria-label="Close menu" className="fixed inset-0 z-[90] bg-black/50 md:hidden" onClick={()=>setSidebar(false)}/>}
       <aside className={`fixed md:relative z-[100] md:z-30 flex h-full w-[280px] shrink-0 flex-col border-r border-slate-200 bg-[#f9f9f9] p-3 transition-transform dark:border-white/10 dark:bg-[#181818] ${sidebar?"translate-x-0":"-translate-x-full md:translate-x-0"}`}>
