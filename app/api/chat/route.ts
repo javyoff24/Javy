@@ -3,7 +3,7 @@ import { auth } from "../../../auth";
 import pdf from "pdf-parse";
 import mammoth from "mammoth";
 import { checkRateLimit, monitoredApi } from "../../lib/api-monitor";
-import { searchImages, searchWeb, shouldSearchWeb } from "../../lib/internet-search";
+import { researchWeb, searchImages, searchWeb, shouldSearchWeb } from "../../lib/internet-search";
 
 export const runtime = "nodejs";
 
@@ -174,6 +174,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     : lastText;
 
   let searchResults: Awaited<ReturnType<typeof searchWeb>> = [];
+  let researchedPages: Awaited<ReturnType<typeof researchWeb>> = [];
   let imageResults: Awaited<ReturnType<typeof searchImages>> = [];
   let searchFailed = false;
   if (searchRequested) {
@@ -183,7 +184,14 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
       imageSearchRequested ? searchImages(searchQuery, 8) : Promise.resolve([]),
     ]);
     if (webResult.status === "fulfilled") searchResults = webResult.value;
-    else console.error(JSON.stringify({ type: "javy_search_error", requestId, provider: "duckduckgo", error: webResult.reason instanceof Error ? webResult.reason.message : String(webResult.reason) }));
+    else console.error(JSON.stringify({ type: "javy_search_error", requestId, provider: "multi-provider", error: webResult.reason instanceof Error ? webResult.reason.message : String(webResult.reason) }));
+    if (searchResults.length) {
+      try {
+        researchedPages = await researchWeb(searchQuery, searchResults, 4);
+      } catch (researchError) {
+        console.error(JSON.stringify({ type: "javy_research_error", requestId, message: researchError instanceof Error ? researchError.message.slice(0, 180) : String(researchError) }));
+      }
+    }
     if (imageResult.status === "fulfilled") imageResults = imageResult.value;
     else console.error(JSON.stringify({ type: "javy_image_search_error", requestId, provider: "duckduckgo-images", error: imageResult.reason instanceof Error ? imageResult.reason.message : String(imageResult.reason) }));
     searchFailed = searchResults.length === 0;
@@ -196,7 +204,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
           "[" + (index + 1) + "] " + item.title + "\nURL: " + item.url + "\nSayt: " + item.domain + (item.publishedAt ? "\nNashr sanasi: " + item.publishedAt : "\nNashr sanasi: ko‘rsatilmagan") + "\nQisqacha: " + item.snippet
         ),
         ...(imageResults.length ? ["IMAGE SEARCH RESULTS (use exact URLs as Markdown images, matching them to relevant items; never invent URLs):", ...imageResults.map((item, index) => "IMAGE " + (index + 1) + ": " + item.title + "\nImage URL: " + item.imageUrl + "\nSource page: " + item.sourceUrl)] : []),
-        "Faqat qidiruv natijalari tasdiqlaydigan faktlarni ayt. Natijada yo'q o'yin nomi, reliz sanasi, platforma, reyting yoki xususiyatni uydirma. TOP ro'yxatni soxta nomlar bilan to'ldirma. Qisqa davomiy xabarlarda oldingi foydalanuvchi mavzusini davom ettir. Javobni foydalanuvchi tilida yoz. Oddiy ro'yxatlarni jadval qilma. Agar IMAGE SEARCH RESULTS berilgan bo'lsa, faqat mos rasm URLlarini ishlat; rasm URLlarini o'zgartirma yoki yangisini uydirma.",
+        "Faqat qidiruv natijalari va ochilgan sahifalar tasdiqlaydigan faktlarni ayt. Natijada yo'q o'yin nomi, reliz sanasi, platforma, reyting yoki xususiyatni uydirma. TOP ro'yxatni soxta nomlar bilan to'ldirma. Qisqa davomiy xabarlarda oldingi foydalanuvchi mavzusini davom ettir. Javobni foydalanuvchi tilida yoz. Oddiy ro'yxatlarni jadval qilma. Har bir muhim da'voga mos manba havolasini ko‘rsat. Agar IMAGE SEARCH RESULTS berilgan bo'lsa, faqat mos rasm URLlarini ishlat; rasm URLlarini o'zgartirma yoki yangisini uydirma.",
       ].join("\n\n")
     : searchRequested
       ? "Foydalanuvchi eng yangi ma'lumot so'radi, ammo hozir hech bir qidiruv provayderi natija bermadi. Yangilik yoki joriy faktlarni o'zingdan to'qima; qidiruv ishlamaganini ochiq ayt."
