@@ -144,7 +144,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   const identity = session?.user?.email
     ? "user:" + session.user.email.toLowerCase()
     : "guest:" + (guestId || ip);
-  const adminUser = isAdmin(session?.user?.email);
+  const adminUser = isAdmin(session?.user?.email, guestName);
   let hourlyUsed = adminUser ? 0 : await getHourlyUsage(identity);
   if (!adminUser) {
     try {
