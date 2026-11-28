@@ -145,19 +145,19 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     ? "user:" + session.user.email.toLowerCase()
     : "guest:" + (guestId || ip);
   const adminUser = isAdmin(session?.user?.email);
-  let hourlyUsed = adminUser ? 0 : await getDailyUsage(identity);
+  let hourlyUsed = adminUser ? 0 : await getHourlyUsage(identity);
   if (!adminUser) {
     try {
-      dailyUsed = await reserveDailyUsage(identity);
+      hourlyUsed = await reserveHourlyUsage(identity);
     } catch (usageError) {
       return Response.json({ error: usageError instanceof Error ? usageError.message : "Foydalanish limitini tekshirib bo‘lmadi.", requestId }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
-    if (dailyUsed < 0) {
-      const current = await getDailyUsage(identity);
-      return Response.json({ error: "50 ta so‘rovlik soatlik limitingiz tugadi. Keyingi soat boshida qayta urinib ko‘ring.", limitReached: "daily", usage: usageSnapshot(current, userMessageCount), requestId }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    if (hourlyUsed < 0) {
+      const current = await getHourlyUsage(identity);
+      return Response.json({ error: "50 ta so‘rovlik soatlik limitingiz tugadi. Keyingi soat boshida qayta urinib ko‘ring.", limitReached: "hourly", usage: usageSnapshot(current, userMessageCount), requestId }, { status: 429, headers: { "Cache-Control": "no-store" } });
     }
   }
-  const currentUsage = usageSnapshot(dailyUsed, userMessageCount, adminUser);
+  const currentUsage = usageSnapshot(hourlyUsed, userMessageCount, adminUser);
   const groqMessages = messages.map((message: any, index: number) => {
     if (index === messages.length - 1 && (imageParts.length || documentContext)) {
       const textContent = message.content + (documentContext ? "\n\nBiriktirilgan hujjat matni quyida. Hujjatni tahlil qilib, foydalanuvchi savoliga javob ber:\n" + documentContext : "");
