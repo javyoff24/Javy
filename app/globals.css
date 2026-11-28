@@ -594,7 +594,8 @@ html:not(.dark),body:not(.dark){color-scheme:light}
 .dark .javy-code-block{border-color:#343741;background:#111318}
 .javy-code-header{display:flex;min-height:38px;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid #e5e7eb;background:#f1f5f9}
 .dark .javy-code-header{border-color:#343741;background:#1d2027}
-.javy-code-language{display:flex;align-items:center;gap:7px;color:#475569;font-size:11px;font-weight:650;text-transform:lowercase}
+.javy-code-language{display:flex;align-items:center;gap:7px;color:#475569;font-size:11px;font-weight:650;text-transform:none}
+.javy-code-language-icon{display:inline-grid;min-width:17px;place-items:center;font-size:13px;line-height:1}
 .dark .javy-code-language{color:#cbd5e1}
 .javy-code-copy{display:grid;width:28px;height:28px;place-items:center;border-radius:7px;color:#64748b}
 .javy-code-copy:hover{background:#e2e8f0;color:#0f172a}
