@@ -124,7 +124,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
           }
         }
         if (!extracted) throw new Error("PDF ichidan matn topilmadi. Bu skanerlangan rasmli PDF bo‘lishi mumkin; hozircha matnli PDF yuklang.");
-        documentContext += "\n\nPDF: " + file.name + "\n" + extracted.slice(0, 80_000);
+        documentContext += "\n\nPDF: " + file.name + "\n" + extracted.slice(0, 20_000);
       } else if (extension === "docx" || mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
         const parsed = await mammoth.extractRawText({ buffer });
         const extracted = String(parsed?.value || "").trim();
@@ -160,7 +160,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   }
   const currentUsage = usageSnapshot(hourlyUsed, userMessageCount, adminUser);
   // Send only the latest 12 turns and cap old text to reduce prompt-token usage.
-  const groqMessages = messages.slice(-12).map((message: any, index: number, recent: any[]) => {
+  const groqMessages = messages.slice(-8).map((message: any, index: number, recent: any[]) => {
     if (index === messages.length - 1 && (imageParts.length || documentContext)) {
       const textContent = message.content + (documentContext ? "\n\nBiriktirilgan hujjat matni quyida. Hujjatni tahlil qilib, foydalanuvchi savoliga javob ber:\n" + documentContext : "");
       return {
@@ -171,7 +171,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
         ],
       };
     }
-    return { role: message.role, content: message.content.slice(-7000) };
+    return { role: message.role, content: message.content.slice(-4500) };
   });
 
   const selectedPreset = typeof body.model === "string" ? MODEL_PRESETS[body.model] : undefined;
@@ -207,14 +207,14 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   if (searchRequested) {
     const imageSearchRequested = /rasm|surat|photo|image|picture|top\\s+\\d+|eng\\s+yaxshi|tavsiya|recommend|game|o['’ʻ]?yin|telefon|laptop|noutbuk|product|mahsulot/i.test(searchQuery);
     const [webResult, imageResult] = await Promise.allSettled([
-      searchWeb(searchQuery, 7),
+      searchWeb(searchQuery, 5),
       imageSearchRequested ? searchImages(searchQuery, 8) : Promise.resolve([]),
     ]);
     if (webResult.status === "fulfilled") searchResults = webResult.value;
     else console.error(JSON.stringify({ type: "javy_search_error", requestId, provider: "multi-provider", error: webResult.reason instanceof Error ? webResult.reason.message : String(webResult.reason) }));
     if (searchResults.length) {
       try {
-        researchedPages = await researchWeb(searchQuery, searchResults, 4);
+        researchedPages = await researchWeb(searchQuery, searchResults, 2);
       } catch (researchError) {
         console.error(JSON.stringify({ type: "javy_research_error", requestId, message: researchError instanceof Error ? researchError.message.slice(0, 180) : String(researchError) }));
       }
@@ -332,10 +332,10 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
       try {
         const geminiContents = groqMessages.map((item: any) => ({
           role: item.role === "assistant" ? "model" : "user",
-          parts: [{ text: String(item.content || "").slice(-7000) }],
+          parts: [{ text: (Array.isArray(item.content) ? item.content.map((part: any) => part.text || "").join("\n") : String(item.content || "")).slice(-4500) }],
         }));
         const backupResponse = await fetch(
-          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey),
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=" + encodeURIComponent(geminiKey),
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
