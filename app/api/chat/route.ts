@@ -301,6 +301,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
             searchUsed: sources.length > 0 || imageResults.length > 0,
             searchFailed: searchRequested && sources.length === 0 && imageResults.length === 0,
             requestId,
+            usage: currentUsage,
           });
         } catch (streamError) {
           console.error(JSON.stringify({ type: "javy_stream_error", requestId, message: streamError instanceof Error ? streamError.message.slice(0, 400) : String(streamError) }));
