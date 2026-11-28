@@ -231,7 +231,7 @@ export default function Home() {
     try {
       const currentChat = chatOverride || active;
       const chatUsed = currentChat?.messages.filter(m => m.role === "user").length || 0;
-      const response = await fetch("/api/usage?guestId=" + encodeURIComponent(guestId) + "&chatUsed=" + chatUsed, { cache: "no-store" });
+      const response = await fetch("/api/usage?guestId=" + encodeURIComponent(guestId) + "&guestName=" + encodeURIComponent(localStorage.getItem("javy-guest-name") || "") + "&chatUsed=" + chatUsed, { cache: "no-store" });
       if (!response.ok) return;
       const data = await response.json();
       setUsage(data.usage || null);
