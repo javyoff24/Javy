@@ -161,7 +161,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   const currentUsage = usageSnapshot(hourlyUsed, userMessageCount, adminUser);
   // Send only the latest 12 turns and cap old text to reduce prompt-token usage.
   const groqMessages = messages.slice(-8).map((message: any, index: number, recent: any[]) => {
-    if (index === messages.length - 1 && (imageParts.length || documentContext)) {
+    if (index === recent.length - 1 && (imageParts.length || documentContext)) {
       const textContent = message.content + (documentContext ? "\n\nBiriktirilgan hujjat matni quyida. Hujjatni tahlil qilib, foydalanuvchi savoliga javob ber:\n" + documentContext : "");
       return {
         role: message.role,
@@ -330,7 +330,9 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     // Automatic free-tier backup: Gemini 2.5 Flash-Lite (Google AI Studio).
     if ((status === 429 || status >= 500 || !apiKey) && geminiKey && !imageParts.length) {
       try {
-        const geminiContents = groqMessages.map((item: any) => ({
+        const recentForGemini = groqMessages.slice();
+        while (recentForGemini.length && recentForGemini[0].role === "assistant") recentForGemini.shift();
+        const geminiContents = recentForGemini.map((item: any) => ({
           role: item.role === "assistant" ? "model" : "user",
           parts: [{ text: (Array.isArray(item.content) ? item.content.map((part: any) => part.text || "").join("\n") : String(item.content || "")).slice(-4500) }],
         }));
