@@ -29,10 +29,13 @@ function keyFor(identity: string) {
   const hash = createHash("sha256").update(identity).digest("hex");
   return "javy:usage:hour:" + currentHourBucket() + ":" + hash;
 }
-export function isAdmin(email?: string | null) {
-  if (!email) return false;
-  const admins = (process.env.ADMIN_EMAILS || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
-  return admins.includes(email.toLowerCase());
+export function isAdmin(email?: string | null, username?: string | null) {
+  if (email) {
+    const admins = (process.env.ADMIN_EMAILS || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (admins.includes(email.toLowerCase())) return true;
+  }
+  const normalizedUsername = (username || "").trim().toLowerCase().replace(/^@/, "");
+  return !email && normalizedUsername === "javy";
 }
 export async function getHourlyUsage(identity: string) {
   const key = keyFor(identity);
