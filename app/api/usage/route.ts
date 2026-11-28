@@ -13,5 +13,5 @@ export async function GET(request: Request) {
   const admin = isAdmin(session?.user?.email);
   const chatUsed = Math.max(0, Math.min(30, Number(url.searchParams.get("chatUsed")) || 0));
   const dailyUsed = admin ? 0 : await getDailyUsage(identity);
-  return Response.json({ usage: usageSnapshot(dailyUsed, chatUsed, admin), storage: process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL ? "redis" : "local" }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ usage: usageSnapshot(dailyUsed, chatUsed, admin), storage: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_KV_REST_API_URL || process.env.KV_REST_API_URL ? "redis" : "local" }, { headers: { "Cache-Control": "no-store" } });
 }
