@@ -452,7 +452,7 @@ export default function Home() {
       <div className="mx-auto flex w-full max-w-md flex-col items-center">
         <div className="mb-6 grid h-20 w-20 place-items-center rounded-3xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300"><Zap size={38}/></div>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">Javy limit tugadi</h1>
-        <p className="mt-3 max-w-sm text-sm leading-6 text-slate-500 dark:text-slate-400">Asosiy va zaxira AI modellari hozircha javob bera olmayapti. Birozdan keyin davom etib ko'ring.</p>
+        <p className="mt-3 max-w-sm text-sm leading-6 text-slate-500 dark:text-slate-400">Javy AI hozircha javob bera olmayapti. Birozdan keyin qayta urinib ko'ring.</p>
         <button type="button" onClick={()=>{setProviderLimit(false);regenerate();}} className="mt-8 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-blue-600 px-8 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[.98]"><RefreshCw size={17}/> Davom etish</button>
       </div>
     </div>}
