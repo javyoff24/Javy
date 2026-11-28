@@ -28,7 +28,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
 
   const apiKey = process.env.GROQ_API_KEY?.trim();
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey && !geminiKey) {
+  if (!apiKey) {
     return Response.json(
       { error: "Vercel Environment Variables bo'limida GROQ_API_KEY sozlanmagan.", requestId },
       { status: 503, headers: { "Cache-Control": "no-store" } },
