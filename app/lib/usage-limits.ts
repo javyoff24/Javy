@@ -34,7 +34,7 @@ export function isAdmin(email?: string | null) {
   const admins = (process.env.ADMIN_EMAILS || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
   return admins.includes(email.toLowerCase());
 }
-export async function getDailyUsage(identity: string) {
+export async function getHourlyUsage(identity: string) {
   const key = keyFor(identity);
   try {
     const value = await redisCommand<number | string>(["GET", key]);
@@ -44,7 +44,7 @@ export async function getDailyUsage(identity: string) {
     return localUsage.get(key) || 0;
   }
 }
-export async function reserveDailyUsage(identity: string) {
+export async function reserveHourlyUsage(identity: string) {
   const key = keyFor(identity);
   try {
     const count = await redisCommand<number>(["EVAL", "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; if n>tonumber(ARGV[2]) then redis.call('DECR',KEYS[1]); return -1; end; return n", 1, key, secondsUntilNextHour(), HOURLY_LIMIT]);
