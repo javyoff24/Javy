@@ -12,6 +12,6 @@ export async function GET(request: Request) {
   const identity = session?.user?.email ? "user:" + session.user.email.toLowerCase() : "guest:" + (guestId || ip);
   const admin = isAdmin(session?.user?.email);
   const chatUsed = Math.max(0, Math.min(30, Number(url.searchParams.get("chatUsed")) || 0));
-  const hourlyUsed = admin ? 0 : await getDailyUsage(identity);
-  return Response.json({ usage: usageSnapshot(dailyUsed, chatUsed, admin), storage: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_KV_REST_API_URL || process.env.KV_REST_API_URL ? "redis" : "local" }, { headers: { "Cache-Control": "no-store" } });
+  const hourlyUsed = admin ? 0 : await getHourlyUsage(identity);
+  return Response.json({ usage: usageSnapshot(hourlyUsed, chatUsed, admin), storage: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_KV_REST_API_URL || process.env.KV_REST_API_URL ? "redis" : "local" }, { headers: { "Cache-Control": "no-store" } });
 }
