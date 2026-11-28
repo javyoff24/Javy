@@ -4,7 +4,7 @@ import pdf from "pdf-parse";
 import mammoth from "mammoth";
 import { checkRateLimit, monitoredApi } from "../../lib/api-monitor";
 import { researchWeb, searchImages, searchWeb, shouldSearchWeb } from "../../lib/internet-search";
-import { getDailyUsage, isAdmin, reserveDailyUsage, usageSnapshot } from "../../lib/usage-limits";
+import { getHourlyUsage, isAdmin, reserveHourlyUsage, usageSnapshot } from "../../lib/usage-limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -145,7 +145,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     ? "user:" + session.user.email.toLowerCase()
     : "guest:" + (guestId || ip);
   const adminUser = isAdmin(session?.user?.email);
-  let dailyUsed = adminUser ? 0 : await getDailyUsage(identity);
+  let hourlyUsed = adminUser ? 0 : await getDailyUsage(identity);
   if (!adminUser) {
     try {
       dailyUsed = await reserveDailyUsage(identity);
@@ -154,7 +154,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     }
     if (dailyUsed < 0) {
       const current = await getDailyUsage(identity);
-      return Response.json({ error: "Bugungi 50 ta so‘rov limitingiz tugadi. Limit Toshkent vaqti bilan 00:00 da yangilanadi.", limitReached: "daily", usage: usageSnapshot(current, userMessageCount), requestId }, { status: 429, headers: { "Cache-Control": "no-store" } });
+      return Response.json({ error: "50 ta so‘rovlik soatlik limitingiz tugadi. Keyingi soat boshida qayta urinib ko‘ring.", limitReached: "daily", usage: usageSnapshot(current, userMessageCount), requestId }, { status: 429, headers: { "Cache-Control": "no-store" } });
     }
   }
   const currentUsage = usageSnapshot(dailyUsed, userMessageCount, adminUser);
