@@ -228,44 +228,89 @@ export default function Home() {
   function startLongPress(callback:()=>void){if(pressTimer.current)clearTimeout(pressTimer.current);pressTimer.current=setTimeout(callback,520);}
   function cancelLongPress(){if(pressTimer.current){clearTimeout(pressTimer.current);pressTimer.current=null;}}
   function toggleReadAloud(index:number,text:string){
-    if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){setError("Bu qurilmada ovoz chiqarib o‘qish qo‘llab-quvvatlanmaydi.");return;}
-    if(speakingIndex===index){speechRunRef.current++;window.speechSynthesis.cancel();setSpeakingIndex(null);return;}
-    speechRunRef.current++;const run=speechRunRef.current;window.speechSynthesis.cancel();
-    const words=text.trim().split(/\s+/);const chunks:string[]=[];let part="";for(const word of words){if((part+" "+word).trim().length>140&&part){chunks.push(part);part=word;}else part=(part+" "+word).trim();}if(part)chunks.push(part);
+    if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){setError("Bu brauzerda ovoz chiqarib o‘qish ishlamaydi. Chrome brauzerini yangilang.");return;}
     const synth=window.speechSynthesis;
+    if(speakingIndex===index){speechRunRef.current++;synth.cancel();setSpeakingIndex(null);return;}
+    speechRunRef.current++;
+    const run=speechRunRef.current;
+    synth.cancel();
+    synth.resume();
+    setError("");
+    setSpeakingIndex(index);
+
+    // Android speech engines are more reliable with short, sentence-aware utterances.
+    const normalized=text.replace(/\s+/g," ").trim();
+    const chunks:string[]=[];
+    let part="";
+    for(const sentence of normalized.match(/[^.!?。！？]+[.!?。！？]?/g)||[normalized]){
+      const words=sentence.trim().split(/\s+/);
+      for(const word of words){
+        if((part+" "+word).trim().length>180&&part){chunks.push(part);part=word;}
+        else part=(part+" "+word).trim();
+      }
+      if(part.length>0 && /[.!?。！？]$/.test(sentence.trim())){chunks.push(part);part="";}
+    }
+    if(part)chunks.push(part);
+    if(!chunks.length){setSpeakingIndex(null);return;}
+
+    const detectLanguage=()=>{
+      if(/[ўқғҳ]/i.test(normalized)||/[oʻʼ‘’]ʻ?/i.test(normalized))return "uz-UZ";
+      if(/[а-яё]/i.test(normalized))return "ru-RU";
+      return navigator.language||"en-US";
+    };
+    const language=detectLanguage();
+    let finished=false;
+    const finish=(message?:string)=>{
+      if(finished||speechRunRef.current!==run)return;
+      finished=true;
+      setSpeakingIndex(null);
+      if(message)setError(message);
+    };
     const start=()=>{
-      if(speechRunRef.current!==run)return;
+      if(speechRunRef.current!==run||finished)return;
       const voices=synth.getVoices();
-      const voice=voices.find(v=>/^uz(-|$)/i.test(v.lang))||voices.find(v=>v.default)||voices[0]||null;
-      const speakChunk=(position:number,fallback=false)=>{
-        if(speechRunRef.current!==run)return;
-        if(position>=chunks.length){setSpeakingIndex(null);return;}
-        const utterance=new SpeechSynthesisUtterance(chunks[position]);
-        if(voice&&!fallback){utterance.voice=voice;utterance.lang=voice.lang;}
-        else utterance.lang=navigator.language||"en-US";
-        utterance.rate=0.92;
-        utterance.onend=()=>speakChunk(position+1);
+      const base=language.split("-")[0].toLowerCase();
+      const voice=voices.find(v=>v.lang.toLowerCase()===language.toLowerCase())
+        ||voices.find(v=>v.lang.toLowerCase().startsWith(base+"-"))
+        ||voices.find(v=>v.default)
+        ||null;
+      let position=0;
+      const speakNext=()=>{
+        if(speechRunRef.current!==run||finished)return;
+        if(position>=chunks.length){finish();return;}
+        const utterance=new SpeechSynthesisUtterance(chunks[position++]);
+        utterance.lang=language;
+        if(voice)utterance.voice=voice;
+        utterance.rate=0.95;
+        utterance.pitch=1;
+        utterance.onend=()=>{if(speechRunRef.current===run)window.setTimeout(speakNext,60);};
         utterance.onerror=(event)=>{
           if(speechRunRef.current!==run)return;
-          if(!fallback&&(event.error==="voice-unavailable"||event.error==="language-unavailable"||event.error==="synthesis-failed")){
-            window.setTimeout(()=>speakChunk(position,true),120);
-            return;
-          }
-          setSpeakingIndex(null);
-          setError("Ovoz ijro etilmadi. Android sozlamalarida Google matnni ovozga aylantirish xizmatini tekshiring.");
+          if(event.error==="canceled"||event.error==="interrupted"){finish();return;}
+          finish("Ovoz ijro etilmadi. Telefon sozlamalarida Text-to-speech chiqish tizimini (Google Speech Services) tekshiring.");
         };
-        synth.speak(utterance);
+        try{synth.speak(utterance);synth.resume();}
+        catch{finish("Ovoz xizmatini ishga tushirib bo‘lmadi. Chrome yoki Android Speech Services'ni yangilang.");}
       };
-      speakChunk(0);
-      window.setTimeout(()=>{if(speechRunRef.current===run)synth.resume();},250);
+      speakNext();
     };
-    setSpeakingIndex(index);
-    if(synth.getVoices().length){window.setTimeout(start,180);}
+    // Android Chrome can report an empty voice list on first load; wait briefly, then use the system default.
+    if(synth.getVoices().length){window.setTimeout(start,120);}
     else{
       let settled=false;
-      const onVoices=()=>{if(settled)return;settled=true;synth.removeEventListener("voiceschanged",onVoices);start();};
+      const onVoices=()=>{
+        if(settled)return;
+        settled=true;
+        synth.removeEventListener("voiceschanged",onVoices);
+        start();
+      };
       synth.addEventListener("voiceschanged",onVoices);
-      window.setTimeout(()=>{if(!settled){settled=true;synth.removeEventListener("voiceschanged",onVoices);start();}},900);
+      window.setTimeout(()=>{
+        if(settled)return;
+        settled=true;
+        synth.removeEventListener("voiceschanged",onVoices);
+        start();
+      },1200);
     }
   }
   function rateMessage(index:number,rating:"up"|"down"){updateChat(activeId,c=>({...c,messages:c.messages.map((m,j)=>j===index?{...m,feedback:m.feedback===rating?undefined:rating}:m),updatedAt:Date.now()}));}
