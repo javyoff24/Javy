@@ -388,3 +388,108 @@ export async function searchWeb(query: string, limit = 7): Promise<WebSearchResu
   }
   return relevant;
 }
+
+
+export type ResearchedPage = WebSearchResult & {
+  pageText?: string;
+  pageError?: string;
+};
+
+function isPublicWebUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    if (url.username || url.password) return false;
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return false;
+    if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return false;
+    const private172 = host.match(/^172\.(\d+)\./);
+    if (private172 && Number(private172[1]) >= 16 && Number(private172[1]) <= 31) return false;
+    if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extractReadablePage(html: string): string {
+  const withoutNoise = html
+    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|aside|form)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/article|\/section|\/li|\/h[1-6])\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+  return cleanText(withoutNoise)
+    .replace(/\s*\n\s*/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim()
+    .slice(0, 9000);
+}
+
+async function fetchResearchPage(item: WebSearchResult): Promise<ResearchedPage> {
+  let currentUrl = item.url;
+  try {
+    for (let redirect = 0; redirect <= 3; redirect++) {
+      if (!isPublicWebUrl(currentUrl)) throw new Error("Xavfsiz bo‘lmagan manzil");
+      const response = await fetch(currentUrl, {
+        headers: {
+          ...SEARCH_HEADERS,
+          Accept: "text/html,application/xhtml+xml,text/plain;q=0.9",
+        },
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(9000),
+      });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get("location");
+        if (!location || redirect === 3) throw new Error("Yo‘naltirish chegarasi");
+        currentUrl = new URL(location, currentUrl).toString();
+        continue;
+      }
+      if (!response.ok) throw new Error("Sahifa HTTP " + response.status);
+      const contentType = response.headers.get("content-type") || "";
+      if (!/text\/html|application\/xhtml\+xml|text\/plain/i.test(contentType)) {
+        throw new Error("Sahifa matn/HTML formatida emas");
+      }
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("Sahifa tarkibini o‘qib bo‘lmadi");
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (total < 180_000) {
+        const part = await reader.read();
+        if (part.done) break;
+        chunks.push(part.value);
+        total += part.value.byteLength;
+      }
+      try { await reader.cancel(); } catch {}
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        const slice = chunk.subarray(0, Math.min(chunk.length, total - offset));
+        bytes.set(slice, offset);
+        offset += slice.length;
+        if (offset >= total) break;
+      }
+      const raw = new TextDecoder("utf-8").decode(bytes);
+      const pageText = extractReadablePage(raw);
+      if (pageText.length < 160) throw new Error("Sahifada yetarli matn topilmadi");
+      return { ...item, pageText };
+    }
+    throw new Error("Sahifani ochib bo‘lmadi");
+  } catch (error) {
+    return {
+      ...item,
+      pageError: error instanceof Error ? error.message.slice(0, 140) : "Sahifa o‘qilmadi",
+    };
+  }
+}
+
+/** Opens selected search hits and extracts bounded readable text for source-grounded answers. */
+export async function researchWeb(
+  query: string,
+  results: WebSearchResult[],
+  maxPages = 4,
+): Promise<ResearchedPage[]> {
+  const selected = results
+    .filter((item) => isPublicWebUrl(item.url))
+    .slice(0, Math.min(Math.max(maxPages, 1), 5));
+  return Promise.all(selected.map(fetchResearchPage));
+}
