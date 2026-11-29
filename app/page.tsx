@@ -329,20 +329,18 @@ export default function Home() {
 
   function detectCreateRequest(text: string): CreateRequest | null {
     const normalized = text.toLocaleLowerCase("uz").trim();
-    const imageObject = /\b(rasm|surat|avatar|logo|poster|wallpaper|image|picture|illustration|иллюстрац\w*|картинк\w*)\b/i.test(normalized);
-    const imageAction = /(yarat|yaratib ber|yas|yasab ber|qilib ber|chiz|chizib ber|generat|generate|draw|create|make|сгенерир|нарису|создай)/i.test(normalized);
-    if (imageObject && imageAction && !/(rasmga|rasmni tahlil|rasmni tushuntir|rasm haqida)/i.test(normalized)) {
+    const asksToCreate = /(yarat|yaratib ber|yasab ber|yasat|qilib ber|chiz|chizib ber|generat|generate|draw|design|create|make|tayyorla|kerak|bo['’ʻ]?lsin|сгенерир|нарису|создай|сделай|подготовь)/i.test(normalized);
+    const imageObject = /\\b(rasm|surat|avatar|logo|poster|wallpaper|fon|banner|thumbnail|cover|ikonka|icon|illustratsiya|chizma|image|picture|illustration|иллюстрац\\w*|картинк\\w*)\\b/i.test(normalized);
+    if (imageObject && asksToCreate && !/(rasmga|rasmni tahlil|rasmni tushuntir|rasm haqida|rasmni tarjima)/i.test(normalized)) {
       return { id: uid(), mode: "image", prompt: text.trim() };
     }
-    const fileObject = /\b(fayl|hujjat|document|file|pdf|docx|word|excel|csv|json|html|markdown|rezyume|резюме|hisobot|report|referat|jadval|table|\.txt|\.md)\b/i.test(normalized);
-    const fileAction = /(yarat|tayyorla|yozib ber|tuzib ber|qilib ber|yasab ber|generat|generate|create|make|export|saqla|сделай|создай|подготовь)/i.test(normalized);
-    if (fileObject && fileAction && !/(faylni|hujjatni)\s*(och|o\x27qi|tahlil|ko\x27r)/i.test(normalized)) {
-      const format = /pdf/i.test(normalized) ? "pdf" : /(docx|word)/i.test(normalized) ? "docx" : /(excel|csv)/i.test(normalized) ? "csv" : /json/i.test(normalized) ? "json" : /html/i.test(normalized) ? "html" : /\.txt|txt format|txt fayl/i.test(normalized) ? "txt" : /markdown|\.md|md format/i.test(normalized) ? "md" : "md";
+    const fileObject = /\\b(fayl|hujjat|document|file|pdf|docx|word|excel|xlsx|csv|json|html|markdown|txt|rezyume|резюме|cv|hisobot|report|referat|prezentatsiya|presentation|slayd|slides|\\.txt|\\.md)\\b/i.test(normalized);
+    if (fileObject && asksToCreate && !/(faylni|hujjatni)\\s*(och|o['’ʻ]?qi|tahlil|ko['’ʻ]?r)/i.test(normalized)) {
+      const format = /pdf/i.test(normalized) ? "pdf" : /(docx|word|rezyume|резюме|cv)/i.test(normalized) ? "docx" : /(excel|xlsx|csv)/i.test(normalized) ? "csv" : /json/i.test(normalized) ? "json" : /html/i.test(normalized) ? "html" : /\\.txt|txt format|txt fayl/i.test(normalized) ? "txt" : /markdown|\\.md|md format/i.test(normalized) ? "md" : "md";
       return { id: uid(), mode: "file", prompt: text.trim(), format };
     }
     return null;
   }
-
   async function sendMessage(text=input, retry=false) {
     const value=text.trim(); if((!value && files.length===0) || busy)return;
     if (!retry && value && files.length === 0) {
