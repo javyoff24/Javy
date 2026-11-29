@@ -206,6 +206,7 @@ export default function Home() {
   const [prompt,setPrompt] = useState(DEFAULT_PROMPT);
   const [memory,setMemory] = useState("");
   const [busy,setBusy] = useState(false);
+  const [showIntro,setShowIntro] = useState(true);
   const [createRequest,setCreateRequest] = useState<CreateRequest|null>(null);
   const [searching,setSearching] = useState(false);
   const [analyzingImage,setAnalyzingImage] = useState(false);
@@ -217,6 +218,10 @@ export default function Home() {
   const active = chats.find(c=>c.id===activeId);
   const messages = active?.messages ?? [];
 
+  useEffect(()=>{
+    const introTimer = window.setTimeout(() => setShowIntro(false), 1050);
+    return () => window.clearTimeout(introTimer);
+  },[]);
   useEffect(()=>{
     try {
       let stableGuestId = localStorage.getItem("javy-guest-id") || "";
@@ -494,6 +499,7 @@ export default function Home() {
   function saveSettings(){localStorage.setItem("javy-model",model);localStorage.setItem("javy-prompt",prompt);localStorage.setItem("javy-memory-v1",memory.trim().slice(0,5000));setMemory(memory.trim().slice(0,5000));setSettings(false);}
 
   return <main className={dark?"dark":""}>
+    {showIntro&&<div className="javy-intro" aria-label="Javy yuklanmoqda"><div className="javy-intro-mark"><JavyLogo size={34}/></div><div className="javy-intro-name">Javy</div><div className="javy-intro-line"><span/></div></div>}
     {providerLimit&&<div className="fixed inset-0 z-[120] flex items-center justify-center bg-white/95 px-6 text-center backdrop-blur-sm dark:bg-[#17181c]/95">
       <div className="mx-auto flex w-full max-w-md flex-col items-center">
         <div className="mb-6 grid h-20 w-20 place-items-center rounded-3xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300"><Zap size={38}/></div>
