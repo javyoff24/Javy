@@ -413,7 +413,7 @@ export default function Home() {
     let activeRequestId = "";
     try {
       const localHourlyUsed = bumpLocalHourlyUsage();
-      const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({messages:next.map((m:any)=>({role:m.role,content:m.content})),attachments:filePayload,model,systemPrompt:prompt,memory,guestName:localStorage.getItem("javy-guest-name")||"",guestId,localHourlyUsed})});
+      const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({messages:next.map((m:any)=>({role:m.role,content:m.content})),attachments:filePayload,model,systemPrompt:prompt,memory,guestName:localStorage.getItem("javy-guest-name")||"",guestId,localHourlyUsed:Math.max(0,localHourlyUsed-1)})});
       activeRequestId=response.headers.get("x-request-id")||"";
       if(!response.ok){const data=await response.json().catch(()=>({}));activeRequestId=data.requestId||activeRequestId;if(data.limitReached==="provider")setProviderLimit(true);throw new Error(data.error||"Javy serveriga ulanib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.");}
       if (!response.body) throw new Error("Server javob oqimini yubormadi. Birozdan keyin qayta urinib ko‘ring.");
