@@ -16,6 +16,7 @@ import CreateTools from "@/components/create-tools";
 type Attachment = { name: string; type: string; size: number; data?: string };
 type Message = { role: "user" | "assistant"; content: string; attachments?: Attachment[]; sources?: { title: string; url: string; domain: string }[]; images?: { title: string; imageUrl: string; sourceUrl: string; domain: string }[]; searchStatus?: "success" | "failed"; feedback?: "up" | "down" };
 type Chat = { id: string; title: string; messages: Message[]; updatedAt: number };
+type CreateRequest = { id: string; mode: "image" | "file"; prompt: string; format?: "txt" | "md" | "html" | "csv" | "json" | "docx" | "pdf" };
 type Usage = { admin: boolean; hourlyLimit: number | null; hourlyUsed: number; hourlyRemaining: number | null; chatLimit: number; chatUsed: number; chatRemaining: number | null };
 const DEFAULT_PROMPT = "Sen Javy'san, foydalanuvchi qaysi tilda yozsa, shu tilda (ayniqsa o'zbek tilida) aniq va do'stona javob ber";
 const MODEL_OPTIONS = [{id:"javy",label:"Javy",detail:"Asosiy model"},{id:"javy-beta",label:"Javy Beta",detail:"Tezkor va yengil"},{id:"javy-code",label:"Javy Code",detail:"Dasturlash uchun"}];
@@ -205,6 +206,7 @@ export default function Home() {
   const [prompt,setPrompt] = useState(DEFAULT_PROMPT);
   const [memory,setMemory] = useState("");
   const [busy,setBusy] = useState(false);
+  const [createRequest,setCreateRequest] = useState<CreateRequest|null>(null);
   const [searching,setSearching] = useState(false);
   const [analyzingImage,setAnalyzingImage] = useState(false);
   const [speakingIndex,setSpeakingIndex] = useState<number|null>(null);
@@ -325,8 +327,51 @@ export default function Home() {
   }
   function rateMessage(index:number,rating:"up"|"down"){updateChat(activeId,c=>({...c,messages:c.messages.map((m,j)=>j===index?{...m,feedback:m.feedback===rating?undefined:rating}:m),updatedAt:Date.now()}));}
 
+  function detectCreateRequest(text: string): CreateRequest | null {
+    const normalized = text.toLocaleLowerCase("uz").trim();
+    const imageObject = /\\b(rasm|surat|image|picture|illustration|иллюстрац\\w*|картинк\\w*)\\b/i.test(normalized);
+    const imageAction = /(yarat|yaratib ber|chiz|chizib ber|generat|generate|draw|create|make|сгенерир|нарису|создай)/i.test(normalized);
+    if (imageObject && imageAction && !/(rasmga|rasmni tahlil|rasmni tushuntir|rasm haqida)/i.test(normalized)) {
+      return { id: uid(), mode: "image", prompt: text.trim() };
+    }
+    const fileObject = /\\b(fayl|hujjat|document|file|pdf|docx|word|excel|csv|json|html|markdown|\\.txt|\\.md)\\b/i.test(normalized);
+    const fileAction = /(yarat|tayyorla|yozib ber|tuzib ber|generat|generate|create|make|export|saqla|сделай|создай|подготовь)/i.test(normalized);
+    if (fileObject && fileAction && !/(faylni|hujjatni)\\s*(och|o\\x27qi|tahlil|ko\\x27r)/i.test(normalized)) {
+      const format = /pdf/i.test(normalized) ? "pdf" : /(docx|word)/i.test(normalized) ? "docx" : /(excel|csv)/i.test(normalized) ? "csv" : /json/i.test(normalized) ? "json" : /html/i.test(normalized) ? "html" : /\\.txt|txt format|txt fayl/i.test(normalized) ? "txt" : /markdown|\\.md|md format/i.test(normalized) ? "md" : "md";
+      return { id: uid(), mode: "file", prompt: text.trim(), format };
+    }
+    return null;
+  }
+
   async function sendMessage(text=input, retry=false) {
     const value=text.trim(); if((!value && files.length===0) || busy)return;
+    if (!retry && value && files.length === 0) {
+      const create = detectCreateRequest(value);
+      if (create) {
+        let chat = active;
+        if (!chat) {
+          chat = { id: uid(), title: value.slice(0, 42), messages: [], updatedAt: Date.now() };
+          setChats(prev => [chat!, ...prev]);
+          setActiveId(chat.id);
+        }
+        if (chat.messages.filter(m => m.role === "user").length >= 30) {
+          setError("Bu chatdagi 30 ta xabar limiti tugadi. Yangi chat ochib davom eting.");
+          return;
+        }
+        const id = chat.id;
+        updateChat(id, c => ({
+          ...c,
+          title: c.messages.length === 0 ? value.slice(0, 42) : c.title,
+          messages: [...c.messages, { role: "user", content: value }, { role: "assistant", content: "" }],
+          updatedAt: Date.now(),
+        }));
+        setInput("");
+        if (inputRef.current) { inputRef.current.style.height = "24px"; inputRef.current.scrollTop = 0; }
+        setError("");
+        setCreateRequest(create);
+        return;
+      }
+    }
     let chat=active;
     if(!chat){chat={id:uid(),title:(value || files[0]?.name || "Fayl tahlili").slice(0,42),messages:[],updatedAt:Date.now()};setChats(p=>[chat!,...p]);setActiveId(chat.id);}
     const id=chat.id;
@@ -485,7 +530,20 @@ export default function Home() {
             <textarea ref={inputRef} value={input} onChange={e=>{const el=e.currentTarget;setInput(el.value);el.style.height="auto";el.style.height=Math.min(el.scrollHeight,160)+"px";}} onFocus={()=>{document.querySelector(".composer-shell")?.scrollIntoView({block:"nearest",behavior:"smooth"});}} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia("(min-width: 641px)").matches){e.preventDefault();sendMessage();}}} placeholder="Javy'ga xabar yuboring..." rows={1} className="chat-input" />
             <div className="composer-toolbar">
               <div className="relative"><button type="button" onClick={()=>setAttachMenuOpen(v=>!v)} title="Biriktirish" aria-label="Biriktirish" aria-expanded={attachMenuOpen} className={"composer-icon transition-transform "+(attachMenuOpen?"rotate-45 bg-slate-200 dark:bg-white/10":"")}><Plus size={21}/></button>{attachMenuOpen&&<><button className="fixed inset-0 z-30 cursor-default" aria-label="Panelni yopish" onClick={()=>setAttachMenuOpen(false)}/><div className="attachment-popover absolute bottom-[calc(100%+12px)] left-0 z-40 w-48 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#25262b]"><button type="button" onClick={()=>imageInputRef.current?.click()} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-slate-100 dark:hover:bg-white/10"><span className="grid h-9 w-9 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"><ImageIcon size={18}/></span><span className="text-left"><strong className="block font-medium">Rasm</strong><small className="text-xs text-slate-500">Galereya yoki kamera</small></span></button><button type="button" onClick={()=>fileInputRef.current?.click()} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-slate-100 dark:hover:bg-white/10"><span className="grid h-9 w-9 place-items-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"><FileText size={18}/></span><span className="text-left"><strong className="block font-medium">Hujjat</strong><small className="text-xs text-slate-500">PDF, DOCX, TXT, CSV</small></span></button></div></>}</div>
-              <CreateTools />
+              <CreateTools request={createRequest} onComplete={(result) => {
+                setCreateRequest(null);
+                const message = result.success
+                  ? result.mode === "image"
+                    ? "Rasm tayyorlandi. Ochilgan oynada ko‘rishingiz va saqlashingiz mumkin."
+                    : "Fayl tayyorlandi. Ochilgan oynada ko‘rishingiz va yuklab olishingiz mumkin."
+                  : result.message || "Yaratishda xatolik yuz berdi.";
+                const currentChat = activeId;
+                if (currentChat) updateChat(currentChat, c => ({
+                  ...c,
+                  messages: c.messages.map((m, index) => index === c.messages.length - 1 && m.role === "assistant" ? { ...m, content: message } : m),
+                  updatedAt: Date.now(),
+                }));
+              }} />
               <div className="composer-toolbar-right">
                 <button type="button" onClick={toggleVoice} title={voiceListening?"Yozishni pauza qilish va matnni olish":"Ovoz bilan yozish"} aria-label={voiceListening?"Yozishni pauza qilish":"Ovoz bilan yozish"} aria-pressed={voiceListening} className={"composer-icon voice-control "+(voiceListening?"is-listening":"")}>{voiceListening?<><span className="voice-wave" aria-hidden="true"><i/><i/><i/><i/><i/></span><Pause size={16} fill="currentColor"/></>:<Mic size={19}/>}</button>
                 <button aria-label={busy?"To‘xtatish":"Yuborish"} title={busy?"To‘xtatish":"Yuborish"} disabled={!busy&&!input.trim()&&!files.length} onClick={()=>busy?stop():sendMessage()} className="send-action">{busy?<Square size={14} fill="currentColor"/>:<ArrowUp size={21}/>}</button>
