@@ -37,11 +37,14 @@ export const POST = monitoredApi("POST /api/images/generate", async (request, re
   if (!upstream.ok) {
     const detail = await upstream.text().catch(() => "");
     console.error(JSON.stringify({ type: "javy_image_provider_error", requestId, status: upstream.status, detail: detail.slice(0, 400) }));
+    const dailyLimit = /3036|daily free allocation|10,000 neurons/i.test(detail);
     const message = upstream.status === 401 || upstream.status === 403
       ? "Rasm xizmati kaliti noto‘g‘ri yoki ruxsati yetarli emas."
-      : upstream.status === 429
-        ? "Rasm xizmati vaqtincha band. Keyinroq urinib ko‘ring."
-        : "Rasm yaratib bo‘lmadi. Tavsifni o‘zgartirib qayta urinib ko‘ring.";
+      : upstream.status === 429 && dailyLimit
+        ? "Bugungi bepul rasm limiti tugadi. Limit UTC 00:00 da yangilanadi."
+        : upstream.status === 429
+          ? "Rasm xizmati vaqtincha band. Keyinroq urinib ko‘ring."
+          : "Rasm yaratib bo‘lmadi. Tavsifni o‘zgartirib qayta urinib ko‘ring.";
     return Response.json({ error: message, requestId }, { status: upstream.status === 429 ? 429 : 502 });
   }
   const contentType = upstream.headers.get("content-type") || "";
