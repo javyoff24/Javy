@@ -21,7 +21,7 @@ export const POST = monitoredApi("POST /api/files/generate", async (request, req
   const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
   const format = typeof body?.format === "string" ? body.format.toLowerCase() : "";
   if (prompt.length < 4 || prompt.length > 3000 || !FORMATS.includes(format as any)) {
-    return Response.json({ error: "Vazifa 4–3000 belgi bo‘lishi, format esa TXT, MD, HTML, CSV yoki JSON bo‘lishi kerak.", requestId }, { status: 400 });
+    return Response.json({ error: "Vazifa 4–3000 belgi bo‘lishi, format esa TXT, MD, HTML, CSV, JSON, DOCX yoki PDF bo‘lishi kerak.", requestId }, { status: 400 });
   }
   const session = await auth();
   const guestName = typeof body?.guestName === "string" ? body.guestName.trim() : "";
