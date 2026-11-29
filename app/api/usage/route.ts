@@ -14,10 +14,11 @@ export const GET = monitoredApi("GET /api/usage", async (request, requestId) => 
   const identity = session?.user?.email ? "user:" + session.user.email.toLowerCase() : "guest:" + (guestId || ip);
   const admin = isAdmin(session?.user?.email, guestName);
   const chatUsed = Math.max(0, Math.min(30, Number(url.searchParams.get("chatUsed")) || 0));
-  const hourlyUsed = admin ? 0 : await getHourlyUsage(identity);
+  const clientHourlyUsed = Math.max(0, Math.min(50, Number(url.searchParams.get("localHourlyUsed")) || 0));
+  const hourlyUsed = admin ? 0 : Math.max(await getHourlyUsage(identity), clientHourlyUsed);
   return Response.json({
     usage: usageSnapshot(hourlyUsed, chatUsed, admin),
-    storage: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_KV_REST_API_URL || process.env.KV_REST_API_URL ? "redis" : "local",
+    storage: "browser+memory",
     requestId,
   }, { headers: { "Cache-Control": "no-store" } });
 });
