@@ -165,7 +165,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   // Compress older turns locally (without an extra AI call) and keep four recent messages.
   const olderMessages = messages.slice(0, -4);
   const historySummary = olderMessages.map((message: any) => {
-    const content = String(message.content || "").replace(/\\s+/g, " ").trim();
+    const content = String(message.content || "").replace(/\s+/g, " ").trim();
     return content ? (message.role === "user" ? "Foydalanuvchi: " : "Javy: ") + content.slice(0, message.role === "user" ? 220 : 130) : "";
   }).filter(Boolean).join("\n").slice(-900);
   const recentMessages = messages.slice(-4);
@@ -188,7 +188,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   const lastText = String(lastUserMessage?.content || "").trim();
   // Route only clearly demanding requests to the larger model; do not spend tokens on a second classifier call.
   const isComplexRequest = lastText.length > 500 ||
-    /(?:^|\\n)\\s*(?:[2-9]|1[0-9])[.)]\\s/m.test(lastText) ||
+    /(?:^|\n)\s*(?:[2-9]|1[0-9])[.)]\s/m.test(lastText) ||
     /(batafsil|bosqichma.?bosqich|chuqur tahlil|isbotla|isbotlab|yechib ber|tenglama|integral|hosila|algoritm|debug|refactor|arxitektura|murakkab|solishtir|taqqosla|reja tuz|to'liq kod|full code|implement|bug fix|optimizatsiya)/i.test(lastText);
   const useLargeModel = body.model === "javy" && isComplexRequest;
   const model = imageParts.length
