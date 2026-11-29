@@ -329,15 +329,15 @@ export default function Home() {
 
   function detectCreateRequest(text: string): CreateRequest | null {
     const normalized = text.toLocaleLowerCase("uz").trim();
-    const imageObject = /\\b(rasm|surat|image|picture|illustration|иллюстрац\\w*|картинк\\w*)\\b/i.test(normalized);
+    const imageObject = /\b(rasm|surat|avatar|logo|poster|wallpaper|image|picture|illustration|иллюстрац\w*|картинк\w*)\b/i.test(normalized);
     const imageAction = /(yarat|yaratib ber|chiz|chizib ber|generat|generate|draw|create|make|сгенерир|нарису|создай)/i.test(normalized);
     if (imageObject && imageAction && !/(rasmga|rasmni tahlil|rasmni tushuntir|rasm haqida)/i.test(normalized)) {
       return { id: uid(), mode: "image", prompt: text.trim() };
     }
-    const fileObject = /\\b(fayl|hujjat|document|file|pdf|docx|word|excel|csv|json|html|markdown|\\.txt|\\.md)\\b/i.test(normalized);
+    const fileObject = /\b(fayl|hujjat|document|file|pdf|docx|word|excel|csv|json|html|markdown|rezyume|резюме|hisobot|report|referat|jadval|table|\.txt|\.md)\b/i.test(normalized);
     const fileAction = /(yarat|tayyorla|yozib ber|tuzib ber|generat|generate|create|make|export|saqla|сделай|создай|подготовь)/i.test(normalized);
-    if (fileObject && fileAction && !/(faylni|hujjatni)\\s*(och|o\\x27qi|tahlil|ko\\x27r)/i.test(normalized)) {
-      const format = /pdf/i.test(normalized) ? "pdf" : /(docx|word)/i.test(normalized) ? "docx" : /(excel|csv)/i.test(normalized) ? "csv" : /json/i.test(normalized) ? "json" : /html/i.test(normalized) ? "html" : /\\.txt|txt format|txt fayl/i.test(normalized) ? "txt" : /markdown|\\.md|md format/i.test(normalized) ? "md" : "md";
+    if (fileObject && fileAction && !/(faylni|hujjatni)\s*(och|o\x27qi|tahlil|ko\x27r)/i.test(normalized)) {
+      const format = /pdf/i.test(normalized) ? "pdf" : /(docx|word)/i.test(normalized) ? "docx" : /(excel|csv)/i.test(normalized) ? "csv" : /json/i.test(normalized) ? "json" : /html/i.test(normalized) ? "html" : /\.txt|txt format|txt fayl/i.test(normalized) ? "txt" : /markdown|\.md|md format/i.test(normalized) ? "md" : "md";
       return { id: uid(), mode: "file", prompt: text.trim(), format };
     }
     return null;
