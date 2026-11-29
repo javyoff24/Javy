@@ -158,19 +158,19 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     }
   }
   const currentUsage = usageSnapshot(hourlyUsed, userMessageCount, adminUser);
-  // Send only the latest 6 messages and cap each message to reduce prompt-token usage.
-  const groqMessages = messages.slice(-6).map((message: any, index: number, recent: any[]) => {
-    if (index === recent.length - 1 && (imageParts.length || documentContext)) {
-      const textContent = message.content + (documentContext ? "\n\nBiriktirilgan hujjat matni quyida. Hujjatni tahlil qilib, foydalanuvchi savoliga javob ber:\n" + documentContext : "");
-      return {
-        role: message.role,
-        content: [
-          { type: "text", text: textContent },
-          ...imageParts,
-        ],
-      };
+  // Compress older turns locally (without an extra AI call) and keep four recent messages.
+  const olderMessages = messages.slice(0, -4);
+  const historySummary = olderMessages.map((message: any) => {
+    const content = String(message.content || "").replace(/\\s+/g, " ").trim();
+    return content ? (message.role === "user" ? "Foydalanuvchi: " : "Javy: ") + content.slice(0, message.role === "user" ? 220 : 130) : "";
+  }).filter(Boolean).join("\n").slice(-900);
+  const recentMessages = messages.slice(-4);
+  const groqMessages = recentMessages.map((message: any, index: number) => {
+    if (index === recentMessages.length - 1 && (imageParts.length || documentContext)) {
+      const textContent = message.content + (documentContext ? "\n\nBiriktirilgan hujjat matni:\n" + documentContext.slice(0, 12_000) : "");
+      return { role: message.role, content: [{ type: "text", text: textContent }, ...imageParts] };
     }
-    return { role: message.role, content: message.content.slice(-2200) };
+    return { role: message.role, content: message.content.slice(-1600) };
   });
 
   const selectedPreset = typeof body.model === "string" ? MODEL_PRESETS[body.model] : undefined;
@@ -258,7 +258,8 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     }
     const baseMessages = [
       { role: "system" as const, content: BASE_PROMPT + "\n" + customPrompt + "\n" + modelPreset.prompt + "\nDoim rostgo'y bo'l. Bilmagan narsangni aniq deb ko'rsatma." },
-      ...(userMemory ? [{ role: "system" as const, content: "FOYDALANUVCHI XOTIRASI:\n" + userMemory }] : []),
+      ...(userMemory ? [{ role: "system" as const, content: "Foydalanuvchi xotirasi: " + userMemory }] : []),
+      ...(historySummary ? [{ role: "system" as const, content: "Oldingi suhbat xulosasi:\n" + historySummary }] : []),
       ...(searchContext ? [{ role: "system" as const, content: searchContext }] : []),
       ...groqMessages,
     ];    // Use our own web-search results as context. Never force Groq tool invocation:
@@ -266,7 +267,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     const completion = await groq.chat.completions.create({
       model,
       temperature: 1,
-      max_completion_tokens: 2048,
+      max_completion_tokens: /batafsil|bosqichma|deep research|chuqur tadqiqot|to'liq kod/i.test(questionForBudget) ? 2048 : /(kod|code|debug|tahlil qil|solishtir|taqqosla|reja tuz)/i.test(questionForBudget) || questionForBudget.length > 500 ? 1024 : 512,
       reasoning_effort: modelPreset.reasoning,
       stream: true,
       messages: baseMessages,
