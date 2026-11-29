@@ -643,3 +643,28 @@ html:not(.dark),body:not(.dark){color-scheme:light}
 @keyframes usage-card-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes usage-glow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.16)}}
 @media(prefers-reduced-motion:reduce){.usage-card{animation:none}.usage-track>span{transition:none;animation:none}}
+
+/* Javy neutral palette: white, black, gray and restrained blue only. */
+.auth-page{background:#f8fafc!important}
+.auth-layout{border-color:#e2e8f0!important;background:#fff!important;box-shadow:0 10px 30px rgba(15,23,42,.05)!important}
+.auth-brand-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#111827;color:#fff;font-size:20px;font-weight:750}
+.dark .auth-page{background:#111827!important}
+.dark .auth-layout{background:#18181b!important;border-color:#3f3f46!important}
+.dark .auth-brand-mark{background:#f4f4f5;color:#18181b}
+.auth-form h2{color:#111827!important}
+.dark .auth-form h2{color:#f4f4f5!important}
+.auth-guest input{border:1px solid #d4d4d8!important;background:#fff!important;color:#18181b!important;outline:none}
+.auth-guest input:focus{border-color:#3b82f6!important;box-shadow:0 0 0 3px rgba(59,130,246,.12)!important}
+.dark .auth-guest input{border-color:#52525b!important;background:#27272a!important;color:#f4f4f5!important}
+.auth-guest-button{background:#2563eb!important;color:#fff!important;border:1px solid #2563eb!important;box-shadow:none!important}
+.auth-guest-button:hover:not(:disabled){background:#1d4ed8!important}
+.auth-guest-button:disabled{background:#9ca3af!important;border-color:#9ca3af!important;opacity:.55!important}
+.auth-terms{color:#71717a!important}
+.dark .auth-terms{color:#a1a1aa!important}
+
+/* Remove purple/gradient accents from secondary UI elements. */
+.usage-track>span,.usage-track>.chat-fill{background:#3b82f6!important;animation:none!important}
+.image-analysis-indicator{border-color:rgba(59,130,246,.18)!important;background:rgba(59,130,246,.06)!important}
+.dark .image-analysis-indicator{border-color:rgba(96,165,250,.2)!important;background:rgba(59,130,246,.08)!important}
+.image-scan-icon{background:rgba(59,130,246,.10)!important;color:#2563eb!important}
+.image-scan-icon i,.image-scan-track i{background:#3b82f6!important;box-shadow:none!important}
