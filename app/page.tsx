@@ -382,7 +382,7 @@ export default function Home() {
         }
       }
       if(buffer.trim()){
-        const line=buffer.split("\\n").find(line=>line.startsWith("data:"));
+        const line=buffer.split("\n").find(line=>line.startsWith("data:"));
         if(line){
           const event=JSON.parse(line.slice(5).trim());
           if(event.type==="delta"&&typeof event.content==="string"){
