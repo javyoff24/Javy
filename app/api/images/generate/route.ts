@@ -122,6 +122,10 @@ export const POST = monitoredApi("POST /api/images/generate", async (request, re
     return Response.json({ error: "Cloudflare rasm o‘rniga noto‘g‘ri javob qaytardi.", requestId }, { status: 502 });
   }
 
+  if (imageBytes?.length >= 8 && imageBytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) outputType = "image/png";
+  else if (imageBytes?.length >= 3 && imageBytes[0] === 0xff && imageBytes[1] === 0xd8 && imageBytes[2] === 0xff) outputType = "image/jpeg";
+  else if (imageBytes?.length >= 12 && imageBytes.toString("ascii", 0, 4) === "RIFF" && imageBytes.toString("ascii", 8, 12) === "WEBP") outputType = "image/webp";
+
   if (!imageBytes?.length || imageBytes.length > 12_000_000) {
     return Response.json({ error: "Yaratilgan rasm hajmi noto‘g‘ri.", requestId }, { status: 502 });
   }
