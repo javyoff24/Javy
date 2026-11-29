@@ -157,7 +157,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
       return Response.json({ error: usageError instanceof Error ? usageError.message : "Foydalanish limitini tekshirib bo‘lmadi.", requestId }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
     if (hourlyUsed < 0) {
-      const current = await getHourlyUsage(identity);
+      const current = Math.max(await getHourlyUsage(identity), Math.min(50, Number(body?.localHourlyUsed) || 0));
       return Response.json({ error: "50 ta so‘rovlik soatlik limitingiz tugadi. Keyingi soat boshida qayta urinib ko‘ring.", limitReached: "hourly", usage: usageSnapshot(current, userMessageCount), requestId }, { status: 429, headers: { "Cache-Control": "no-store" } });
     }
   }
