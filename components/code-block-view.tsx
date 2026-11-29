@@ -6,17 +6,12 @@ export default function CodeBlockView({code,language,label,icon,children}:Props)
   const isHtml=/^(html|htm|xhtml)$/i.test(language);
   const srcDoc=useMemo(()=>code.trim(),[code]);
   function openPreview(){
-    const preview=window.open("","_blank");
-    if(!preview){window.alert("Yangi oyna ochilmadi. Brauzerda popup oynalarga ruxsat bering.");return;}
-    preview.document.title="Javy — HTML preview";
-    preview.document.documentElement.style.height="100%";
-    preview.document.body.style.cssText="margin:0;height:100%;background:#fff;";
-    const frame=preview.document.createElement("iframe");
-    frame.title="HTML preview";
-    frame.setAttribute("sandbox","allow-scripts");
-    frame.style.cssText="display:block;width:100%;height:100%;border:0;background:white;";
-    frame.srcdoc=srcDoc;
-    preview.document.body.appendChild(frame);
+    const id=typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(36).slice(2);
+    const key="javy-html-preview-"+id;
+    try { sessionStorage.setItem(key,srcDoc); }
+    catch { window.alert("HTML preview uchun xotiradan foydalanishga ruxsat berilmadi."); return; }
+    const preview=window.open("/preview/"+encodeURIComponent(id),"_blank");
+    if(!preview){sessionStorage.removeItem(key);window.alert("Yangi sahifa ochilmadi. Brauzer sozlamalarida popup oynalarga ruxsat bering.");}
   }
   return <div className="javy-code-block">
     <div className="javy-code-header">
