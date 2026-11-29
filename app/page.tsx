@@ -258,95 +258,62 @@ export default function Home() {
   function startLongPress(callback:()=>void){if(pressTimer.current)clearTimeout(pressTimer.current);pressTimer.current=setTimeout(callback,520);}
   function cancelLongPress(){if(pressTimer.current){clearTimeout(pressTimer.current);pressTimer.current=null;}}
   function toggleReadAloud(index:number,text:string){
-    if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){setError("Bu brauzerda ovoz chiqarib o‘qish ishlamaydi. Chrome brauzerini yangilang.");return;}
+    if(!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance==="undefined"){setError("Bu brauzerda ovoz chiqarib o‘qish mavjud emas. Chrome brauzerini yangilang.");return;}
     const synth=window.speechSynthesis;
     if(speakingIndex===index){speechRunRef.current++;synth.cancel();setSpeakingIndex(null);return;}
     speechRunRef.current++;
     const run=speechRunRef.current;
     synth.cancel();
-    synth.resume();
     setError("");
     setSpeakingIndex(index);
-
-    // Android speech engines are more reliable with short, sentence-aware utterances.
     const normalized=text.replace(/\s+/g," ").trim();
+    if(!normalized){setSpeakingIndex(null);return;}
     const chunks:string[]=[];
     let part="";
     for(const sentence of normalized.match(/[^.!?。！？]+[.!?。！？]?/g)||[normalized]){
-      const words=sentence.trim().split(/\s+/);
-      for(const word of words){
-        if((part+" "+word).trim().length>180&&part){chunks.push(part);part=word;}
+      for(const word of sentence.trim().split(/\s+/)){
+        if((part+" "+word).trim().length>220&&part){chunks.push(part);part=word;}
         else part=(part+" "+word).trim();
       }
-      if(part.length>0 && /[.!?。！？]$/.test(sentence.trim())){chunks.push(part);part="";}
+      if(part&&/[.!?。！？]$/.test(sentence.trim())){chunks.push(part);part="";}
     }
     if(part)chunks.push(part);
-    if(!chunks.length){setSpeakingIndex(null);return;}
-
-    const detectLanguage=()=>{
-      if(/[ўқғҳ]/i.test(normalized)||/[ʻʼ‘’]/.test(normalized))return "uz-UZ";
-      if(/[а-яё]/i.test(normalized))return "ru-RU";
-      return navigator.language||"en-US";
-    };
-    const language=detectLanguage();
+    const isUzbek=/[ўқғҳ]/i.test(normalized)||/[oOgG][’‘ʻʼ']/i.test(normalized)||/[ʻʼ‘’]/.test(normalized);
+    const language=isUzbek?"uz-UZ":/[а-яё]/i.test(normalized)?"ru-RU":(navigator.language||"en-US");
     let finished=false;
     const finish=(message?:string)=>{
       if(finished||speechRunRef.current!==run)return;
-      finished=true;
-      setSpeakingIndex(null);
-      if(message)setError(message);
+      finished=true;setSpeakingIndex(null);if(message)setError(message);
     };
-    const start=()=>{
+    let position=0;
+    const voices=synth.getVoices();
+    const base=language.split("-")[0].toLowerCase();
+    const voice=voices.find(v=>v.lang.toLowerCase()===language.toLowerCase())
+      ||voices.find(v=>v.lang.toLowerCase().startsWith(base+"-"))
+      ||voices.find(v=>v.default)
+      ||voices[0]
+      ||null;
+    const speakNext=()=>{
       if(speechRunRef.current!==run||finished)return;
-      const voices=synth.getVoices();
-      const base=language.split("-")[0].toLowerCase();
-      const voice=voices.find(v=>v.lang.toLowerCase()===language.toLowerCase())
-        ||voices.find(v=>v.lang.toLowerCase().startsWith(base+"-"))
-        ||voices.find(v=>v.default)
-        ||null;
-      let position=0;
-      const speakNext=()=>{
-        if(speechRunRef.current!==run||finished)return;
-        if(position>=chunks.length){finish();return;}
-        const utterance=new SpeechSynthesisUtterance(chunks[position++]);
-        utterance.lang=language;
-        if(voice)utterance.voice=voice;
-        utterance.rate=0.95;
-        utterance.pitch=1;
-        utterance.onend=()=>{if(speechRunRef.current===run)window.setTimeout(speakNext,60);};
-        utterance.onerror=(event)=>{
-          if(speechRunRef.current!==run)return;
-          if(event.error==="canceled"||event.error==="interrupted"){finish();return;}
-          const message = event.error==="not-allowed"
-            ? "Ovoz chiqarishga ruxsat berilmadi. Sahifani qayta ochib, yana urinib ko‘ring."
-            : event.error==="language-unavailable"||event.error==="voice-unavailable"
-              ? "Bu til uchun ovoz topilmadi. Android sozlamalarida Text-to-speech ovoz paketini o‘rnating."
-              : "Ovoz ijro etilmadi. Telefon sozlamalaridagi Text-to-speech (Google Speech Services) xizmatini tekshiring.";
-          finish(message);
-        };
-        try{synth.speak(utterance);synth.resume();}
-        catch{finish("Ovoz xizmatini ishga tushirib bo‘lmadi. Chrome yoki Android Speech Services'ni yangilang.");}
+      if(position>=chunks.length){finish();return;}
+      const utterance=new SpeechSynthesisUtterance(chunks[position++]);
+      utterance.lang=voice?.lang||language;
+      if(voice)utterance.voice=voice;
+      utterance.rate=0.92;utterance.pitch=1;
+      utterance.onend=()=>{if(speechRunRef.current===run)window.setTimeout(speakNext,80);};
+      utterance.onerror=(event)=>{
+        if(speechRunRef.current!==run)return;
+        if(event.error==="canceled"||event.error==="interrupted"){finish();return;}
+        finish(event.error==="not-allowed"
+          ?"Ovoz ijrosiga ruxsat berilmadi. Sahifani qayta ochib urinib ko‘ring."
+          :event.error==="language-unavailable"||event.error==="voice-unavailable"
+            ?"Telefoningizda mos ovoz paketi topilmadi. Android sozlamalarida Text-to-speech ovozlarini tekshiring."
+            :"Ovoz xizmati javob bermadi. Android sozlamalaridagi Text-to-speech / Speech Services xizmatini tekshiring.");
       };
-      speakNext();
+      try{synth.speak(utterance);}catch{finish("Ovoz xizmatini ishga tushirib bo‘lmadi. Chrome va Android Speech Services'ni yangilang.");}
     };
-    // Android Chrome can report an empty voice list on first load; wait briefly, then use the system default.
-    if(synth.getVoices().length){window.setTimeout(start,120);}
-    else{
-      let settled=false;
-      const onVoices=()=>{
-        if(settled)return;
-        settled=true;
-        synth.removeEventListener("voiceschanged",onVoices);
-        start();
-      };
-      synth.addEventListener("voiceschanged",onVoices);
-      window.setTimeout(()=>{
-        if(settled)return;
-        settled=true;
-        synth.removeEventListener("voiceschanged",onVoices);
-        start();
-      },1200);
-    }
+    // Start the first utterance directly in the tap handler; delayed starts can be blocked on mobile.
+    speakNext();
   }
   function rateMessage(index:number,rating:"up"|"down"){updateChat(activeId,c=>({...c,messages:c.messages.map((m,j)=>j===index?{...m,feedback:m.feedback===rating?undefined:rating}:m),updatedAt:Date.now()}));}
 
