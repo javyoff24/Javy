@@ -386,6 +386,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
 
     let message = "AI xizmatiga ulanib bo'lmadi. Birozdan keyin qayta urinib ko'ring.";
     if (status === 400) message = "So‘rovni qayta ishlashda muammo yuz berdi. Savolni biroz qisqartirib, qayta urinib ko‘ring.";
+    else if (status === 413) message = "Suhbat yoki yuborilgan matn juda katta. Yangi chat oching yoki matnni qisqartirib yuboring.";
     else if (status === 401 || status === 403) message = "Javy AI xizmatiga ulanishda muammo bor. Birozdan keyin qayta urinib ko‘ring.";
     else if (status === 404) message = "Tanlangan AI modeli hozir mavjud emas. Boshqa modelni tanlab ko‘ring.";
     else if (status === 429) message = "AI xizmatining vaqtinchalik limiti tugadi. Birozdan keyin qayta urinib ko‘ring.";
