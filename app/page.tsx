@@ -360,7 +360,6 @@ export default function Home() {
     const imageObject = /(?:rasm\w*|surat\w*|avatar\w*|logo\w*|poster\w*|wallpaper\w*|fon\w*|banner\w*|thumbnail\w*|cover\w*|ikonka\w*|icon\w*|illustratsiya\w*|chizma\w*|image\w*|picture\w*|illustration\w*|иллюстрац\w*|картинк\w*)/i.test(normalized);
     const asksToViewOrAnalyze = /(rasm\w*\s*(haqida|to['’ʻ]?g['’ʻ]?risida|tahlil|tushuntir|tarjima|ko['’ʻ]?rsat|topib|qidir)|what does.*image|describe.*image|analy[sz]e.*image)/i.test(normalized);
     if (imageObject && asksToCreate && !asksToViewOrAnalyze) {
-    if (imageObject && asksToCreate && !asksToViewOrAnalyze) {
       return { id: uid(), mode: "image", prompt: text.trim() };
     }
     const fileObject = /\b(fayl|hujjat|document|file|pdf|docx|word|excel|xlsx|csv|json|html|markdown|txt|rezyume|резюме|cv|hisobot|report|referat|prezentatsiya|presentation|slayd|slides|\.txt|\.md)\b/i.test(normalized);
