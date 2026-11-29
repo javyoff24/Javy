@@ -152,7 +152,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   let hourlyUsed = adminUser ? 0 : await getHourlyUsage(identity);
   if (!adminUser) {
     try {
-      hourlyUsed = await reserveHourlyUsage(identity);
+      hourlyUsed = await reserveHourlyUsage(identity, Number(body?.localHourlyUsed) || 0);
     } catch (usageError) {
       return Response.json({ error: usageError instanceof Error ? usageError.message : "Foydalanish limitini tekshirib bo‘lmadi.", requestId }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
