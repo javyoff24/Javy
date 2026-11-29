@@ -1,0 +1,88 @@
+"use client";
+
+import { useState } from "react";
+import { Download, FilePlus2, ImagePlus, LoaderCircle, X } from "lucide-react";
+
+type Format = "txt" | "md" | "html" | "csv" | "json";
+
+function downloadText(content: string, format: Format) {
+  const mime: Record<Format, string> = {
+    txt: "text/plain;charset=utf-8",
+    md: "text/markdown;charset=utf-8",
+    html: "text/html;charset=utf-8",
+    csv: "text/csv;charset=utf-8",
+    json: "application/json;charset=utf-8",
+  };
+  const blob = new Blob(["\uFEFF", content], { type: mime[format] });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "javy-yaratgan-fayl." + format;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export default function CreateTools() {
+  const [mode, setMode] = useState<"image" | "file" | null>(null);
+  const [prompt, setPrompt] = useState("");
+  const [format, setFormat] = useState<Format>("md");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [image, setImage] = useState("");
+  const [fileContent, setFileContent] = useState("");
+
+  function close() {
+    if (busy) return;
+    setMode(null); setPrompt(""); setError(""); setImage(""); setFileContent("");
+  }
+
+  async function generate() {
+    if (prompt.trim().length < 4) { setError("Iltimos, vazifani batafsilroq yozing."); return; }
+    setBusy(true); setError(""); setImage(""); setFileContent("");
+    try {
+      const guestName = typeof window !== "undefined" ? localStorage.getItem("javy-guest-name") || "" : "";
+      const endpoint = mode === "image" ? "/api/images/generate" : "/api/files/generate";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: prompt.trim(), format, guestName }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Yaratishda xatolik yuz berdi.");
+      if (mode === "image") setImage(result.image);
+      else setFileContent(result.content);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ulanishda xatolik. Qayta urinib ko‘ring.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <div className="flex items-center gap-1">
+      <button type="button" onClick={() => { setMode("image"); setPrompt(""); setError(""); setImage(""); }} title="AI rasm yaratish" aria-label="AI rasm yaratish" className="composer-icon"><ImagePlus size={18}/></button>
+      <button type="button" onClick={() => { setMode("file"); setPrompt(""); setError(""); setFileContent(""); }} title="AI fayl yaratish" aria-label="AI fayl yaratish" className="composer-icon"><FilePlus2 size={18}/></button>
+    </div>
+    {mode && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-3" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="javy-create-title" className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#202127]">
+        <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-white/10">
+          <div className="flex items-center gap-2 text-sm font-semibold">{mode === "image" ? <ImagePlus size={18}/> : <FilePlus2 size={18}/>}<h2 id="javy-create-title">{mode === "image" ? "AI rasm yaratish" : "AI fayl yaratish"}</h2></div>
+          <button type="button" onClick={close} disabled={busy} aria-label="Yopish" className="rounded-lg p-2 hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-white/10"><X size={18}/></button>
+        </header>
+        <div className="space-y-3 p-4">
+          <label className="block text-sm font-medium">{mode === "image" ? "Qanday rasm yaratamiz?" : "Qanday fayl kerak?"}</label>
+          <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={4} maxLength={mode === "image" ? 1200 : 3000} placeholder={mode === "image" ? "Masalan: tog‘lar orasida joylashgan sokin ko‘l, tonggi yorug‘lik, realistik uslub..." : "Masalan: HTML va CSS bilan shaxsiy portfolio sahifasi yarat..."} className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#292c34]"/>
+          {mode === "file" && <div className="flex items-center gap-3"><label htmlFor="javy-file-format" className="text-sm text-slate-600 dark:text-slate-300">Format</label><select id="javy-file-format" value={format} onChange={e => setFormat(e.target.value as Format)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-[#292c34]"><option value="md">Markdown (.md)</option><option value="txt">Matn (.txt)</option><option value="html">HTML (.html)</option><option value="csv">CSV (.csv)</option><option value="json">JSON (.json)</option></select></div>}
+          {error && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</p>}
+          {image && mode === "image" && <div className="space-y-2"><img src={image} alt="Javy yaratgan rasm" className="max-h-[55dvh] w-full rounded-xl border border-slate-200 object-contain dark:border-white/10"/><a href={image} download="javy-image.png" className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"><Download size={16}/> Rasmni saqlash</a></div>}
+          {fileContent && mode === "file" && <div className="space-y-2"><p className="text-xs text-slate-500">Fayl tayyor. Yuklab olishdan oldin mazmunini ko‘rib chiqing.</p><textarea readOnly value={fileContent} rows={8} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs dark:border-white/10 dark:bg-black/20"/><button type="button" onClick={() => downloadText(fileContent, format)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900"><Download size={16}/> Faylni yuklab olish</button></div>}
+          {!image && !fileContent && <button type="button" onClick={generate} disabled={busy || prompt.trim().length < 4} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-900">{busy ? <><LoaderCircle size={16} className="animate-spin"/>{mode === "image" ? "Rasm yaratilmoqda..." : "Fayl tayyorlanmoqda..."}</> : mode === "image" ? <><ImagePlus size={16}/> Rasm yaratish</> : <><FilePlus2 size={16}/> Fayl yaratish</>}</button>}
+          {image && <button type="button" onClick={() => {setImage("");setPrompt("");}} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5">Yana rasm yaratish</button>}
+          {fileContent && <button type="button" onClick={() => {setFileContent("");setPrompt("");}} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5">Yangi fayl yaratish</button>}
+        </div>
+      </section>
+    </div>}
+  </>;
+}
