@@ -187,9 +187,8 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   const lastUserMessage = userMessages[userMessages.length - 1];
   const lastText = String(lastUserMessage?.content || "").trim();
   // Route only clearly demanding requests to the larger model; do not spend tokens on a second classifier call.
-  const isComplexRequest = lastText.length > 500 ||
-    /(?:^|\n)\s*(?:[2-9]|1[0-9])[.)]\s/m.test(lastText) ||
-    /(batafsil|bosqichma.?bosqich|chuqur tahlil|isbotla|isbotlab|yechib ber|tenglama|integral|hosila|algoritm|debug|refactor|arxitektura|murakkab|solishtir|taqqosla|reja tuz|to'liq kod|full code|implement|bug fix|optimizatsiya)/i.test(lastText);
+  const isComplexRequest =
+    /(isbotla|isbotlab|integral|hosila|algoritm|debug|refactor|arxitektura|murakkab|solishtir|taqqosla|reja tuz|to'liq kod|full code|implement|bug fix|optimizatsiya)/i.test(lastText);
   const useLargeModel = body.model === "javy" && isComplexRequest;
   const model = imageParts.length
     ? "qwen/qwen3.8-27b"
@@ -299,7 +298,12 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     const completion = await groq.chat.completions.create({
       model,
       temperature: 1,
-      max_completion_tokens: /batafsil|bosqichma|deep research|chuqur tadqiqot|to'liq kod/i.test(lastText) ? 2048 : /(kod|code|debug|tahlil qil|solishtir|taqqosla|reja tuz)/i.test(lastText) || lastText.length > 500 ? 1024 : 512,
+      // Give enough room for complete answers; long input alone does not mean the task needs the larger model.
+      max_completion_tokens: /batafsil|bosqichma|deep research|chuqur tadqiqot|to'liq kod/i.test(lastText) || lastText.length > 1800
+        ? 3072
+        : /(kod|code|debug|tahlil qil|solishtir|taqqosla|reja tuz)/i.test(lastText) || lastText.length > 500
+          ? 2048
+          : 1024,
       reasoning_effort: reasoningEffort,
       stream: true,
       messages: baseMessages,
