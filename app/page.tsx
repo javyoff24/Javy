@@ -247,11 +247,14 @@ export default function Home() {
   useEffect(()=>{ bottomRef.current?.scrollIntoView({behavior:"smooth"}); },[messages,busy]);
   useEffect(()=>()=>{ if(typeof window!=="undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); },[]);
 
+  function localHourlyUsage() { try { const bucket = Math.floor(Date.now() / 3_600_000); return Number(localStorage.getItem("javy-hourly-usage-" + bucket) || 0); } catch { return 0; } }
+  function bumpLocalHourlyUsage() { try { const bucket = Math.floor(Date.now() / 3_600_000); const key = "javy-hourly-usage-" + bucket; const next = Math.min(50, Number(localStorage.getItem(key) || 0) + 1); localStorage.setItem(key, String(next)); return next; } catch { return 0; } }
+
   async function refreshUsage(chatOverride?: Chat) {
     try {
       const currentChat = chatOverride || active;
       const chatUsed = currentChat?.messages.filter(m => m.role === "user").length || 0;
-      const response = await fetch("/api/usage?guestId=" + encodeURIComponent(guestId) + "&guestName=" + encodeURIComponent(localStorage.getItem("javy-guest-name") || "") + "&chatUsed=" + chatUsed, { cache: "no-store" });
+      const response = await fetch("/api/usage?guestId=" + encodeURIComponent(guestId) + "&guestName=" + encodeURIComponent(localStorage.getItem("javy-guest-name") || "") + "&chatUsed=" + chatUsed + "&localHourlyUsed=" + localHourlyUsage(), { cache: "no-store" });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         const requestId = data.requestId || response.headers.get("x-request-id");
@@ -393,7 +396,8 @@ export default function Home() {
     const controller=new AbortController();abortRef.current=controller;
     let activeRequestId = "";
     try {
-      const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({messages:next.map((m:any)=>({role:m.role,content:m.content})),attachments:filePayload,model,systemPrompt:prompt,memory,guestName:localStorage.getItem("javy-guest-name")||"",guestId})});
+      const localHourlyUsed = bumpLocalHourlyUsage();
+      const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({messages:next.map((m:any)=>({role:m.role,content:m.content})),attachments:filePayload,model,systemPrompt:prompt,memory,guestName:localStorage.getItem("javy-guest-name")||"",guestId,localHourlyUsed})});
       activeRequestId=response.headers.get("x-request-id")||"";
       if(!response.ok){const data=await response.json().catch(()=>({}));activeRequestId=data.requestId||activeRequestId;if(data.limitReached==="provider")setProviderLimit(true);throw new Error(data.error||"Javy serveriga ulanib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.");}
       if (!response.body) throw new Error("Server javob oqimini yubormadi. Birozdan keyin qayta urinib ko‘ring.");
