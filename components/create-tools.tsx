@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, FilePlus2, ImagePlus, LoaderCircle, X } from "lucide-react";
 
 type Format = "txt" | "md" | "html" | "csv" | "json" | "docx" | "pdf";
@@ -24,7 +24,9 @@ function downloadText(content: string, format: Exclude<Format, "docx" | "pdf">) 
   URL.revokeObjectURL(url);
 }
 
-export default function CreateTools() {
+type CreateRequest = { id: string; mode: "image" | "file"; prompt: string; format?: Format };
+type CreateResult = { mode: "image" | "file"; success: boolean; message?: string };
+export default function CreateTools({ request, onComplete }: { request: CreateRequest | null; onComplete?: (result: CreateResult) => void }) {
   const [mode, setMode] = useState<"image" | "file" | null>(null);
   const [prompt, setPrompt] = useState("");
   const [format, setFormat] = useState<Format>("md");
@@ -32,6 +34,16 @@ export default function CreateTools() {
   const [error, setError] = useState("");
   const [image, setImage] = useState("");
   const [fileContent, setFileContent] = useState("");
+  const processedRequest = useRef("");
+  useEffect(() => {
+    if (!request || processedRequest.current === request.id) return;
+    processedRequest.current = request.id;
+    setMode(request.mode);
+    setPrompt(request.prompt);
+    setFormat(request.format || "md");
+    setError(""); setImage(""); setFileContent("");
+    void generate(request);
+  }, [request]);
 
   function close() {
     if (busy) return;
@@ -65,33 +77,35 @@ export default function CreateTools() {
     downloadText(fileContent, format);
   }
 
-  async function generate() {
-    if (prompt.trim().length < 4) { setError("Iltimos, vazifani batafsilroq yozing."); return; }
+  async function generate(autoRequest?: CreateRequest) {
+    const activeMode = autoRequest?.mode || mode;
+    const activePrompt = autoRequest?.prompt || prompt;
+    const activeFormat = autoRequest?.format || format;
+    if (activePrompt.trim().length < 4) { setError("Iltimos, vazifani batafsilroq yozing."); onComplete?.({ mode: activeMode || "file", success: false, message: "Vazifa juda qisqa." }); return; }
     setBusy(true); setError(""); setImage(""); setFileContent("");
     try {
       const guestName = typeof window !== "undefined" ? localStorage.getItem("javy-guest-name") || "" : "";
-      const endpoint = mode === "image" ? "/api/images/generate" : "/api/files/generate";
+      const endpoint = activeMode === "image" ? "/api/images/generate" : "/api/files/generate";
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: prompt.trim(), format, guestName }),
+        body: JSON.stringify({ prompt: activePrompt.trim(), format: activeFormat, guestName }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Yaratishda xatolik yuz berdi.");
-      if (mode === "image") setImage(result.image);
+      if (activeMode === "image") setImage(result.image);
       else setFileContent(result.content);
+      onComplete?.({ mode: activeMode || "file", success: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ulanishda xatolik. Qayta urinib ko‘ring.");
+      const message = err instanceof Error ? err.message : "Ulanishda xatolik. Qayta urinib ko‘ring.";
+      setError(message);
+      onComplete?.({ mode: activeMode || "file", success: false, message });
     } finally {
       setBusy(false);
     }
   }
 
   return <>
-    <div className="flex items-center gap-1">
-      <button type="button" onClick={() => { setMode("image"); setPrompt(""); setError(""); setImage(""); }} title="AI rasm yaratish" aria-label="AI rasm yaratish" className="composer-icon"><ImagePlus size={18}/></button>
-      <button type="button" onClick={() => { setMode("file"); setPrompt(""); setError(""); setFileContent(""); }} title="AI fayl yaratish" aria-label="AI fayl yaratish" className="composer-icon"><FilePlus2 size={18}/></button>
-    </div>
     {mode && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-3" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="javy-create-title" className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#202127]">
         <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-white/10">
