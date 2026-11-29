@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { Download, FilePlus2, ImagePlus, LoaderCircle, X } from "lucide-react";
 
-type Format = "txt" | "md" | "html" | "csv" | "json";
+type Format = "txt" | "md" | "html" | "csv" | "json" | "docx" | "pdf";
 
-function downloadText(content: string, format: Format) {
-  const mime: Record<Format, string> = {
+function downloadText(content: string, format: Exclude<Format, "docx" | "pdf">) {
+  const mime: Record<Exclude<Format, "docx" | "pdf">, string> = {
     txt: "text/plain;charset=utf-8",
     md: "text/markdown;charset=utf-8",
     html: "text/html;charset=utf-8",
@@ -36,6 +36,33 @@ export default function CreateTools() {
   function close() {
     if (busy) return;
     setMode(null); setPrompt(""); setError(""); setImage(""); setFileContent("");
+  }
+
+  async function exportFile() {
+    if (format === "pdf") {
+      const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
+      try { sessionStorage.setItem("javy-pdf-" + id, fileContent); }
+      catch { setError("PDF tayyorlash uchun brauzer xotirasiga ruxsat kerak."); return; }
+      const tab = window.open("/export/pdf/" + encodeURIComponent(id), "_blank");
+      if (!tab) setError("Yangi oyna ochilmadi. Brauzer popup sozlamalarini tekshiring.");
+      return;
+    }
+    if (format === "docx") {
+      try {
+        const { Document, Packer, Paragraph, TextRun } = await import("docx");
+        const paragraphs = fileContent.split(/\r?\n/).map(line => new Paragraph({ children: [new TextRun(line)] }));
+        const doc = new Document({ sections: [{ children: paragraphs }] });
+        const blob = await Packer.toBlob(doc);
+        const url = URL.createObjectURL(blob);
+        const anchor = window.document.createElement("a");
+        anchor.href = url; anchor.download = "javy-yaratgan-fayl.docx";
+        window.document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      } catch {
+        setError("DOCX faylni tayyorlab bo‘lmadi. Qayta urinib ko‘ring.");
+      }
+      return;
+    }
+    downloadText(fileContent, format);
   }
 
   async function generate() {
@@ -74,10 +101,10 @@ export default function CreateTools() {
         <div className="space-y-3 p-4">
           <label className="block text-sm font-medium">{mode === "image" ? "Qanday rasm yaratamiz?" : "Qanday fayl kerak?"}</label>
           <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={4} maxLength={mode === "image" ? 1200 : 3000} placeholder={mode === "image" ? "Masalan: tog‘lar orasida joylashgan sokin ko‘l, tonggi yorug‘lik, realistik uslub..." : "Masalan: HTML va CSS bilan shaxsiy portfolio sahifasi yarat..."} className="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-blue-500 dark:border-white/10 dark:bg-[#292c34]"/>
-          {mode === "file" && <div className="flex items-center gap-3"><label htmlFor="javy-file-format" className="text-sm text-slate-600 dark:text-slate-300">Format</label><select id="javy-file-format" value={format} onChange={e => setFormat(e.target.value as Format)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-[#292c34]"><option value="md">Markdown (.md)</option><option value="txt">Matn (.txt)</option><option value="html">HTML (.html)</option><option value="csv">CSV (.csv)</option><option value="json">JSON (.json)</option></select></div>}
+          {mode === "file" && <div className="flex items-center gap-3"><label htmlFor="javy-file-format" className="text-sm text-slate-600 dark:text-slate-300">Format</label><select id="javy-file-format" value={format} onChange={e => setFormat(e.target.value as Format)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-[#292c34]"><option value="md">Markdown (.md)</option><option value="txt">Matn (.txt)</option><option value="html">HTML (.html)</option><option value="csv">CSV (.csv)</option><option value="json">JSON (.json)</option><option value="docx">Word (.docx)</option><option value="pdf">PDF (.pdf)</option></select></div>}
           {error && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{error}</p>}
           {image && mode === "image" && <div className="space-y-2"><img src={image} alt="Javy yaratgan rasm" className="max-h-[55dvh] w-full rounded-xl border border-slate-200 object-contain dark:border-white/10"/><a href={image} download="javy-image.png" className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"><Download size={16}/> Rasmni saqlash</a></div>}
-          {fileContent && mode === "file" && <div className="space-y-2"><p className="text-xs text-slate-500">Fayl tayyor. Yuklab olishdan oldin mazmunini ko‘rib chiqing.</p><textarea readOnly value={fileContent} rows={8} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs dark:border-white/10 dark:bg-black/20"/><button type="button" onClick={() => downloadText(fileContent, format)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900"><Download size={16}/> Faylni yuklab olish</button></div>}
+          {fileContent && mode === "file" && <div className="space-y-2"><p className="text-xs text-slate-500">Fayl tayyor. PDF uchun chop etish oynasida “PDF sifatida saqlash”ni tanlang.</p><textarea readOnly value={fileContent} rows={8} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs dark:border-white/10 dark:bg-black/20"/><button type="button" onClick={exportFile} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900"><Download size={16}/> Faylni yuklab olish</button></div>}
           {!image && !fileContent && <button type="button" onClick={generate} disabled={busy || prompt.trim().length < 4} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-900">{busy ? <><LoaderCircle size={16} className="animate-spin"/>{mode === "image" ? "Rasm yaratilmoqda..." : "Fayl tayyorlanmoqda..."}</> : mode === "image" ? <><ImagePlus size={16}/> Rasm yaratish</> : <><FilePlus2 size={16}/> Fayl yaratish</>}</button>}
           {image && <button type="button" onClick={() => {setImage("");setPrompt("");}} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5">Yana rasm yaratish</button>}
           {fileContent && <button type="button" onClick={() => {setFileContent("");setPrompt("");}} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5">Yangi fayl yaratish</button>}
