@@ -1,4 +1,5 @@
 import Groq from "groq-sdk";
+import { createHash } from "node:crypto";
 import { auth } from "../../../auth";
 import pdf from "pdf-parse";
 import mammoth from "mammoth";
@@ -10,6 +11,9 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const answerCache = new Map<string, { answer: string; expiresAt: number }>();
+const ANSWER_CACHE_TTL = 10 * 60 * 1000;
+const ANSWER_CACHE_LIMIT = 100;
 const MODEL_PRESETS: Record<string,{model:string;reasoning:"low"|"medium"|"high";prompt:string}> = {
   "javy": { model:"openai/gpt-oss-120b", reasoning:"medium", prompt:"Sen Javy asosiy modelisan: savolni puxta tahlil qil, aniq va foydali javob ber." },
   "javy-beta": { model:"openai/gpt-oss-20b", reasoning:"low", prompt:"Sen Javy Beta modelisan: tez, ixcham va aniq javob ber; muhim tafsilotlarni tashlab ketma." },
@@ -237,6 +241,27 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
       ? "Foydalanuvchi eng yangi ma'lumot so'radi, ammo hozir hech bir qidiruv provayderi natija bermadi. Yangilik yoki joriy faktlarni o'zingdan to'qima; qidiruv ishlamaganini ochiq ayt."
       : "";
 
+  const cacheEligible = messages.length === 1 && !attachments.length && !userMemory && !searchRequested && !imageParts.length;
+  const cacheKey = cacheEligible
+    ? createHash("sha256").update([identity, model, customPrompt, lastText.trim().toLocaleLowerCase("uz")].join("\n")).digest("hex")
+    : "";
+  if (cacheKey) {
+    const cached = answerCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      const encoder = new TextEncoder();
+      const cachedStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const send = (payload: unknown) => controller.enqueue(encoder.encode("data: " + JSON.stringify(payload) + "\n\n"));
+          send({ type: "delta", content: cached.answer });
+          send({ type: "done", sources: [], images: [], searchAttempted: false, searchUsed: false, searchFailed: false, requestId, usage: currentUsage, cached: true });
+          controller.close();
+        },
+      });
+      return new Response(cachedStream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" } });
+    }
+    if (cached) answerCache.delete(cacheKey);
+  }
+
   const groq = new Groq({ apiKey, timeout: 45_000, maxRetries: 1 });
   try {
     let imageAnalysis = "";
@@ -267,7 +292,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     const completion = await groq.chat.completions.create({
       model,
       temperature: 1,
-      max_completion_tokens: /batafsil|bosqichma|deep research|chuqur tadqiqot|to'liq kod/i.test(questionForBudget) ? 2048 : /(kod|code|debug|tahlil qil|solishtir|taqqosla|reja tuz)/i.test(questionForBudget) || questionForBudget.length > 500 ? 1024 : 512,
+      max_completion_tokens: /batafsil|bosqichma|deep research|chuqur tadqiqot|to'liq kod/i.test(lastText) ? 2048 : /(kod|code|debug|tahlil qil|solishtir|taqqosla|reja tuz)/i.test(lastText) || lastText.length > 500 ? 1024 : 512,
       reasoning_effort: modelPreset.reasoning,
       stream: true,
       messages: baseMessages,
@@ -285,15 +310,22 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
         const send = (payload: unknown) => controller.enqueue(encoder.encode("data: " + JSON.stringify(payload) + "\n\n"));
         try {
           let hasContent = false;
+          let completeAnswer = "";
           for await (const chunk of completion as any) {
             const delta = chunk.choices?.[0]?.delta?.content;
             if (typeof delta === "string" && delta.length) {
               hasContent = true;
+              completeAnswer += delta;
               send({ type: "delta", content: delta });
             }
           }
           if (!hasContent) send({ type: "error", error: "AI bo'sh javob qaytardi. Qayta urinib ko'ring." });
-          else send({
+          else {
+            if (cacheKey && completeAnswer.trim()) {
+              answerCache.set(cacheKey, { answer: completeAnswer, expiresAt: Date.now() + ANSWER_CACHE_TTL });
+              while (answerCache.size > ANSWER_CACHE_LIMIT) answerCache.delete(answerCache.keys().next().value!);
+            }
+            send({
             type: "done",
             sources,
             images: imageResults,
@@ -303,6 +335,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
             requestId,
             usage: currentUsage,
           });
+          }
         } catch (streamError) {
           console.error(JSON.stringify({ type: "javy_stream_error", requestId, message: streamError instanceof Error ? streamError.message.slice(0, 400) : String(streamError) }));
           send({ type: "error", error: "Javob oqimida xatolik yuz berdi. Qayta urinib ko'ring." });
