@@ -355,10 +355,11 @@ export default function Home() {
 
   function detectCreateRequest(text: string): CreateRequest | null {
     const normalized = text.toLocaleLowerCase("uz").trim();
-    const asksToCreate = /(yarat\\w*|yas\\w*|chiz\\w*|generat\\w*|generate|draw|design|create|make|tayyorla\\w*|rasm\\w*\\s*(qil|ber|kerak)|сгенерир\\w*|нарису\\w*|создай|сделай|подготовь)/i.test(normalized);
+    const asksToCreate = /(yarat\w*|yas\w*|chiz\w*|generat\w*|generate|draw|design|create|make|tayyorla\w*|rasm\w*\s*(qil|ber|kerak)|сгенерир\w*|нарису\w*|создай|сделай|подготовь)/i.test(normalized);
     // Uzbek suffixes such as rasmni, rasmini and rasmlarini must trigger image generation.
-    const imageObject = /(?:rasm\\w*|surat\\w*|avatar\\w*|logo\\w*|poster\\w*|wallpaper\\w*|fon\\w*|banner\\w*|thumbnail\\w*|cover\\w*|ikonka\\w*|icon\\w*|illustratsiya\\w*|chizma\\w*|image\\w*|picture\\w*|illustration\\w*|иллюстрац\\w*|картинк\\w*)/i.test(normalized);
-    const asksToViewOrAnalyze = /(rasm\\w*\\s*(haqida|to['’ʻ]?g['’ʻ]?risida|tahlil|tushuntir|tarjima|ko['’ʻ]?rsat|topib|qidir)|what does.*image|describe.*image|analy[sz]e.*image)/i.test(normalized);
+    const imageObject = /(?:rasm\w*|surat\w*|avatar\w*|logo\w*|poster\w*|wallpaper\w*|fon\w*|banner\w*|thumbnail\w*|cover\w*|ikonka\w*|icon\w*|illustratsiya\w*|chizma\w*|image\w*|picture\w*|illustration\w*|иллюстрац\w*|картинк\w*)/i.test(normalized);
+    const asksToViewOrAnalyze = /(rasm\w*\s*(haqida|to['’ʻ]?g['’ʻ]?risida|tahlil|tushuntir|tarjima|ko['’ʻ]?rsat|topib|qidir)|what does.*image|describe.*image|analy[sz]e.*image)/i.test(normalized);
+    if (imageObject && asksToCreate && !asksToViewOrAnalyze) {
     if (imageObject && asksToCreate && !asksToViewOrAnalyze) {
       return { id: uid(), mode: "image", prompt: text.trim() };
     }
