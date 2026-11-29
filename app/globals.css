@@ -726,3 +726,7 @@ html:not(.dark),body:not(.dark){color-scheme:light}
 .message-item.assistant-message-selectable {
   touch-action: pan-y;
 }
+
+/* Visible native text-selection highlight in assistant replies. */
+.message-item.assistant-message-selectable ::selection{background:#bfdbfe!important;color:#111827!important}
+.dark .message-item.assistant-message-selectable ::selection{background:#2563eb!important;color:#fff!important}
