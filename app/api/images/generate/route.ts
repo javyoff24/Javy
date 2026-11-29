@@ -111,7 +111,7 @@ export const POST = monitoredApi("POST /api/images/generate", async (request, re
       return Response.json({ error: "Cloudflare rasm qaytarmadi. Tavsifni o‘zgartirib qayta urinib ko‘ring.", requestId }, { status: 502 });
     }
 
-    const cleanBase64 = encoded.replace(/^data:image\\/[^;]+;base64,/i, "");
+    const cleanBase64 = encoded.includes(",") ? encoded.slice(encoded.indexOf(",") + 1) : encoded;
     imageBytes = Buffer.from(cleanBase64, "base64");
     outputType = "image/jpeg";
   } else if (contentType.startsWith("image/")) {
