@@ -274,7 +274,7 @@ export default function Home() {
     if(!chunks.length){setSpeakingIndex(null);return;}
 
     const detectLanguage=()=>{
-      if(/[ўқғҳ]/i.test(normalized)||/[oʻʼ‘’]ʻ?/i.test(normalized))return "uz-UZ";
+      if(/[ўқғҳ]/i.test(normalized)||/[ʻʼ‘’]/.test(normalized))return "uz-UZ";
       if(/[а-яё]/i.test(normalized))return "ru-RU";
       return navigator.language||"en-US";
     };
@@ -307,7 +307,12 @@ export default function Home() {
         utterance.onerror=(event)=>{
           if(speechRunRef.current!==run)return;
           if(event.error==="canceled"||event.error==="interrupted"){finish();return;}
-          finish("Ovoz ijro etilmadi. Telefon sozlamalarida Text-to-speech chiqish tizimini (Google Speech Services) tekshiring.");
+          const message = event.error==="not-allowed"
+            ? "Ovoz chiqarishga ruxsat berilmadi. Sahifani qayta ochib, yana urinib ko‘ring."
+            : event.error==="language-unavailable"||event.error==="voice-unavailable"
+              ? "Bu til uchun ovoz topilmadi. Android sozlamalarida Text-to-speech ovoz paketini o‘rnating."
+              : "Ovoz ijro etilmadi. Telefon sozlamalaridagi Text-to-speech (Google Speech Services) xizmatini tekshiring.";
+          finish(message);
         };
         try{synth.speak(utterance);synth.resume();}
         catch{finish("Ovoz xizmatini ishga tushirib bo‘lmadi. Chrome yoki Android Speech Services'ni yangilang.");}
@@ -350,13 +355,15 @@ export default function Home() {
     updateChat(id,c=>({...c,title:c.messages.length===0?value.slice(0,42)+(value.length>42?"…": ""):c.title,messages:[...next,{role:"assistant",content:""}],updatedAt:Date.now()}));
     setInput("");if(inputRef.current){inputRef.current.style.height="24px";inputRef.current.scrollTop=0;}setFiles([]);setError("");setBusy(true);const hasImage=filePayload.some(isImageFile);setAnalyzingImage(hasImage);const expectsSearch=/internet|web\s+search|search the web|qidir\w*|qid\w*|izla\w*|topib\s+ber|latest|today|news|yangilik|bugun|hozir|qachon|qayer|qancha|kim\b|nima\b|qanday|\?|202[4-9]|20[3-9]\d/i.test(value);setSearching(expectsSearch);
     const controller=new AbortController();abortRef.current=controller;
+    let activeRequestId = "";
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,body:JSON.stringify({messages:next.map((m:any)=>({role:m.role,content:m.content})),attachments:filePayload,model,systemPrompt:prompt,memory,guestName:localStorage.getItem("javy-guest-name")||"",guestId})});
-      if(!response.ok){const data=await response.json().catch(()=>({}));if(data.limitReached==="provider")setProviderLimit(true);throw new Error(data.error||"Server bilan bog'lanib bo'lmadi.");}
-      if (!response.body) throw new Error("Streaming javob oqimi mavjud emas.");
+      activeRequestId=response.headers.get("x-request-id")||"";
+      if(!response.ok){const data=await response.json().catch(()=>({}));activeRequestId=data.requestId||activeRequestId;if(data.limitReached==="provider")setProviderLimit(true);throw new Error(data.error||"Javy serveriga ulanib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.");}
+      if (!response.body) throw new Error("Server javob oqimini yubormadi. Birozdan keyin qayta urinib ko‘ring.");
       const reader=response.body.getReader();
       const decoder=new TextDecoder();
-      let buffer="", answer="", meta:any={};
+      let buffer="", answer="", meta:any={}, sawDone=false;
       while(true){
         const {value,done}=await reader.read();
         if(done) break;
@@ -370,15 +377,27 @@ export default function Home() {
           if(event.type==="delta"&&typeof event.content==="string"){
             answer+=event.content;
             updateChat(id,c=>({...c,messages:c.messages.map((m,i)=>i===c.messages.length-1?{...m,content:answer}:m),updatedAt:Date.now()}));
-          }else if(event.type==="done"){meta=event;if(event.usage)setUsage(event.usage);}
-          else if(event.type==="error"){throw new Error(event.error||"Streaming xatosi.");}
+          }else if(event.type==="done"){meta=event;sawDone=true;activeRequestId=event.requestId||activeRequestId;if(event.usage)setUsage(event.usage);}
+          else if(event.type==="error"){activeRequestId=event.requestId||activeRequestId;throw new Error(event.error||"Javobni tayyorlashda xatolik yuz berdi.");}
         }
       }
+      if(buffer.trim()){
+        const line=buffer.split("\\n").find(line=>line.startsWith("data:"));
+        if(line){
+          const event=JSON.parse(line.slice(5).trim());
+          if(event.type==="delta"&&typeof event.content==="string"){
+            answer+=event.content;
+            updateChat(id,c=>({...c,messages:c.messages.map((m,i)=>i===c.messages.length-1?{...m,content:answer}:m),updatedAt:Date.now()}));
+          }else if(event.type==="done"){meta=event;sawDone=true;activeRequestId=event.requestId||activeRequestId;if(event.usage)setUsage(event.usage);}
+          else if(event.type==="error"){activeRequestId=event.requestId||activeRequestId;throw new Error(event.error||"Javobni tayyorlashda xatolik yuz berdi.");}
+        }
+      }
+      if(!sawDone)throw new Error(answer?"Javob uzilib qoldi va to‘liq kelmadi. Qayta yuborib ko‘ring.":"Javy javobni yakunlay olmadi. Internetni tekshirib, qayta urinib ko‘ring.");
       const fullAnswer=cleanAssistantText(answer);
       const sources=Array.isArray(meta.sources)?meta.sources:[];
       const images=Array.isArray(meta.images)?meta.images.filter((image:any)=>typeof image.imageUrl==="string"&&/^https?:\/\//i.test(image.imageUrl)):[];
       updateChat(id,c=>({...c,messages:c.messages.map((m,i)=>i===c.messages.length-1?{...m,content:fullAnswer,sources:sources.filter((s:any)=>typeof s.url==="string"&&/^https?:\/\//i.test(s.url)).map((s:any)=>({title:s.title||s.domain||"Manba",url:s.url,domain:s.domain||new URL(s.url).hostname.replace(/^www\\./,"")})),images,searchStatus:meta.searchAttempted?(meta.searchFailed?"failed":"success"):undefined}:m),updatedAt:Date.now()}));
-    } catch(e:any) { if(e.name!=="AbortError" && e.message!=="Javy limit tugadi"){setError(e.message||"Tarmoq xatosi.");} }
+    } catch(e:any) { if(e.name!=="AbortError" && e.message!=="Javy limit tugadi"){const message=e.message||"Kutilmagan xatolik yuz berdi. Qayta urinib ko‘ring.";setError(activeRequestId?message+" (Murojaat ID: "+activeRequestId+")":message);} }
     finally {setBusy(false);setSearching(false);setAnalyzingImage(false);abortRef.current=null;void refreshUsage();}
   }
   function stop(){abortRef.current?.abort();setBusy(false);}
