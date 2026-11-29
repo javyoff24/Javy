@@ -8,8 +8,8 @@ export const POST = monitoredApi("POST /api/files/preview", async (request, requ
   try {
     const body = await request.json();
     const data = typeof body?.data === "string" ? body.data : "";
-    const match = data.match(/^data:([^;,]+);base64,([\\s\\S]+)$/);
-    if (!match || !/\\.docx$/i.test(String(body?.name || ""))) {
+    const match = data.match(/^data:([^;,]+);base64,([\s\S]+)$/);
+    if (!match || !/\.docx$/i.test(String(body?.name || ""))) {
       return NextResponse.json({ error: "Yaroqli DOCX hujjat yuboring.", requestId }, { status: 400 });
     }
     const buffer = Buffer.from(match[2], "base64");
