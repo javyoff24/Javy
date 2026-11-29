@@ -5,7 +5,7 @@ import { checkRateLimit, monitoredApi } from "../../../lib/api-monitor";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const FORMATS = ["txt", "md", "html", "csv", "json"] as const;
+const FORMATS = ["txt", "md", "html", "csv", "json", "docx", "pdf"] as const;
 
 export const POST = monitoredApi("POST /api/files/generate", async (request, requestId) => {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -33,7 +33,7 @@ export const POST = monitoredApi("POST /api/files/generate", async (request, req
     md: "To‘liq, tartibli Markdown hujjat qaytar.",
     html: "To‘liq, mustaqil ishlaydigan HTML5 hujjat qaytar. Faqat HTML kod, tashqi kutubxona shart emas.",
     csv: "Faqat valid CSV qaytar. Birinchi qatorda ustun nomlari bo‘lsin. Kerak bo‘lsa qiymatlarni qo‘shtirnoqqa ol.",
-    json: "Faqat valid JSON qaytar. Izoh yoki markdown code fence qo‘shma."
+    json: "Faqat valid JSON qaytar. Izoh yoki markdown code fence qo‘shma.",\n    docx: "DOCX hujjatiga mos, sarlavha va bo‘limlari aniq ajratilgan matn/Markdown qaytar.",\n    pdf: "PDF hujjatiga mos, sarlavha va bo‘limlari aniq ajratilgan matn/Markdown qaytar."
   };
   const groq = new Groq({ apiKey, timeout: 50_000, maxRetries: 1 });
   const completion = await groq.chat.completions.create({
