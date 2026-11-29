@@ -33,7 +33,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) {
     return Response.json(
-      { error: "Vercel Environment Variables bo'limida GROQ_API_KEY sozlanmagan.", requestId },
+      { error: "Javy AI xizmati hozircha ulanmagan. Iltimos, birozdan keyin qayta urinib ko‘ring.", requestId },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -385,12 +385,11 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
     }));
 
     let message = "AI xizmatiga ulanib bo'lmadi. Birozdan keyin qayta urinib ko'ring.";
-    if (status === 400) message = "Groq so'rovni rad etdi: " + (providerMessage || "so'rov parametrlari mos kelmadi.");
-    else if (status === 401) message = "GROQ_API_KEY noto'g'ri yoki bekor qilingan. Vercel'dagi kalitni tekshiring.";
-    else if (status === 403) message = "Groq ushbu model yoki API kalitiga ruxsat bermadi.";
-    else if (status === 404) message = "Groq modeli topilmadi. Sozlamalardan boshqa modelni tanlang.";
-    else if (status === 429) message = "Groq limitiga yetdingiz. Birozdan keyin urinib ko'ring.";
-    else if (status >= 500) message = "Groq serverida vaqtinchalik muammo bor. Keyinroq qayta urinib ko'ring.";
+    if (status === 400) message = "So‘rovni qayta ishlashda muammo yuz berdi. Savolni biroz qisqartirib, qayta urinib ko‘ring.";
+    else if (status === 401 || status === 403) message = "Javy AI xizmatiga ulanishda muammo bor. Birozdan keyin qayta urinib ko‘ring.";
+    else if (status === 404) message = "Tanlangan AI modeli hozir mavjud emas. Boshqa modelni tanlab ko‘ring.";
+    else if (status === 429) message = "AI xizmatining vaqtinchalik limiti tugadi. Birozdan keyin qayta urinib ko‘ring.";
+    else if (status >= 500) message = "AI serverida vaqtinchalik muammo yuz berdi. Keyinroq qayta urinib ko‘ring.";
 
     return Response.json(
       { error: message, requestId },
