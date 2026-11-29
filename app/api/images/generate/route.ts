@@ -48,7 +48,7 @@ export const POST = monitoredApi("POST /api/images/generate", async (request, re
       headers: {
         Authorization: "Bearer " + apiToken,
         "Content-Type": "application/json",
-        Accept: "image/*",
+        Accept: "application/json, image/*",
       },
       body: JSON.stringify({ prompt }),
       signal: AbortSignal.timeout(55_000),
@@ -85,8 +85,47 @@ export const POST = monitoredApi("POST /api/images/generate", async (request, re
     return Response.json({ error: message, requestId }, { status: upstream.status === 429 ? 429 : 502 });
   }
 
-  const contentType = upstream.headers.get("content-type") || "image/png";
-  if (!contentType.startsWith("image/")) {
+  const contentType = upstream.headers.get("content-type") || "";
+  let imageData: string;
+  let outputType = contentType.split(";")[0] || "image/jpeg";
+
+  if (contentType.includes("application/json")) {
+    let payload: any;
+    try {
+      payload = await upstream.json();
+    } catch {
+      return Response.json({ error: "Cloudflare javobini o‘qib bo‘lmadi. Qayta urinib ko‘ring.", requestId }, { status: 502 });
+    }
+
+    // FLUX.1 schnell returns { result: { image: "<base64>" } }.
+    const encoded = typeof payload?.result?.image === "string"
+      ? payload.result.image
+      : typeof payload?.image === "string"
+        ? payload.image
+        : "";
+
+    if (!encoded) {
+      const providerMessage = Array.isArray(payload?.errors)
+        ? payload.errors.map((item: any) => item?.message).filter(Boolean).join("; ")
+        : "";
+      console.error(JSON.stringify({
+        type: "javy_image_invalid_response",
+        provider: "cloudflare",
+        requestId,
+        detail: providerMessage.slice(0, 300),
+      }));
+      return Response.json({ error: "Cloudflare rasm qaytarmadi. Tavsifni o‘zgartirib qayta urinib ko‘ring.", requestId }, { status: 502 });
+    }
+
+    imageData = encoded.replace(/^data:image\/[^;]+;base64,/i, "");
+    outputType = "image/jpeg";
+  } else if (contentType.startsWith("image/")) {
+    const bytes = Buffer.from(await upstream.arrayBuffer());
+    if (!bytes.length || bytes.length > 12_000_000) {
+      return Response.json({ error: "Yaratilgan rasm hajmi noto‘g‘ri.", requestId }, { status: 502 });
+    }
+    imageData = bytes.toString("base64");
+  } else {
     const detail = await upstream.text().catch(() => "");
     console.error(JSON.stringify({
       type: "javy_image_invalid_response",
@@ -98,13 +137,12 @@ export const POST = monitoredApi("POST /api/images/generate", async (request, re
     return Response.json({ error: "Cloudflare rasm xizmati rasm o‘rniga noto‘g‘ri javob qaytardi.", requestId }, { status: 502 });
   }
 
-  const bytes = Buffer.from(await upstream.arrayBuffer());
-  if (!bytes.length || bytes.length > 12_000_000) {
+  if (!imageData || imageData.length > 16_000_000) {
     return Response.json({ error: "Yaratilgan rasm hajmi noto‘g‘ri.", requestId }, { status: 502 });
   }
 
   return Response.json(
-    { image: "data:" + contentType + ";base64," + bytes.toString("base64"), requestId },
+    { image: `data:${outputType};base64,${imageData}`, requestId },
     { headers: { "Cache-Control": "no-store" } },
   );
 });
