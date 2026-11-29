@@ -4,25 +4,11 @@ type JavyLogoProps = { size?: number; className?: string };
 
 export default function JavyLogo({ size = 24, className = "" }: JavyLogoProps) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 32 32"
-      width={size}
-      height={size}
-      fill="none"
-      className={className}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M7 16.2C12.2 16.2 11.5 7.1 19.2 7.1M7 16.2C12.2 16.2 12.8 24.8 19.2 24.8M19.2 7.1H25M19.2 24.8H25"
-        stroke="currentColor"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="6.2" cy="16.2" r="3.1" fill="currentColor" />
-      <circle cx="25.2" cy="7.1" r="3.1" stroke="currentColor" strokeWidth="2.1" />
-      <circle cx="25.2" cy="24.8" r="3.1" stroke="currentColor" strokeWidth="2.1" />
+    <svg aria-label="Javy AI" role="img" viewBox="110 45 160 160" width={size} height={size} className={className} xmlns="http://www.w3.org/2000/svg">
+      <rect x="110" y="45" width="160" height="160" fill="#000000" />
+      <path d="M257.6 106.9 A70 70 0 1 1 208.1 57.4" fill="none" stroke="#FFFFFF" strokeWidth="12" strokeLinecap="round" />
+      <circle cx="190" cy="125" r="24" fill="#3B82F6" />
+      <circle cx="239.5" cy="75.5" r="8" fill="#3B82F6" />
     </svg>
   );
 }
