@@ -692,3 +692,25 @@ html:not(.dark),body:not(.dark){color-scheme:light}
 @keyframes javy-line-move{from{transform:translateX(-120%)}to{transform:translateX(300%)}}
 @keyframes javy-intro-out{to{opacity:0;visibility:hidden}}
 @media(prefers-reduced-motion:reduce){.javy-intro,.javy-intro-mark,.javy-intro-name,.javy-intro-line span{animation:none}.javy-intro{display:none}}
+
+
+/* Updated understated startup motion; each reload selects a slightly different entrance. */
+.javy-intro{gap:7px;animation:javy-intro-fade .42s cubic-bezier(.2,.7,.2,1) 1.02s both}
+.javy-intro-orbit{width:82px;height:82px;display:grid;place-items:center;position:relative;margin-bottom:5px}
+.javy-intro-orbit:before,.javy-intro-orbit:after{content:"";position:absolute;inset:3px;border:1px solid #e5e7eb;border-radius:26px;transform:rotate(0);animation:javy-orbit-in .8s cubic-bezier(.2,.8,.2,1) both}
+.javy-intro-orbit:after{inset:10px;border-color:#bfdbfe;border-radius:22px;animation-delay:.08s}
+.dark .javy-intro-orbit:before{border-color:#3f3f46}.dark .javy-intro-orbit:after{border-color:#1d4ed8}
+.javy-intro-mark{width:56px;height:56px;border-radius:17px;z-index:1;animation:javy-logo-pop .7s cubic-bezier(.2,.8,.2,1) both}
+.javy-intro-name{font-size:24px;letter-spacing:-.055em;animation:javy-wordmark-in .55s ease .16s both}
+.javy-intro-caption{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9ca3af;animation:javy-wordmark-in .55s ease .24s both}
+.javy-intro-line{margin-top:10px;width:68px;height:2px}
+.javy-intro-line span{width:28%;animation:javy-line-move .85s ease-in-out infinite}
+.javy-intro-style-1 .javy-intro-orbit:before{border-radius:50%;transform:rotate(35deg)}
+.javy-intro-style-1 .javy-intro-orbit:after{border-radius:50%;transform:rotate(-25deg)}
+.javy-intro-style-1 .javy-intro-mark{border-radius:50%}
+.javy-intro-style-2 .javy-intro-orbit:before{inset:0;border-radius:50%;border-style:dashed}
+.javy-intro-style-2 .javy-intro-orbit:after{inset:14px;border-radius:18px;transform:rotate(45deg)}
+@keyframes javy-intro-fade{to{opacity:0;visibility:hidden;transform:translateY(-5px)}}
+@keyframes javy-orbit-in{from{opacity:0;transform:scale(.72) rotate(-22deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes javy-logo-pop{from{opacity:0;transform:scale(.72) rotate(-12deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes javy-wordmark-in{from{opacity:0;transform:translateY(7px);letter-spacing:0}to{opacity:1;transform:translateY(0)}}
