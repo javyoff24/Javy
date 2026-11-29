@@ -355,15 +355,16 @@ export default function Home() {
 
   function detectCreateRequest(text: string): CreateRequest | null {
     const normalized = text.toLocaleLowerCase("uz").trim();
-    const asksToCreate = /(yarat\w*|yas\w*|chiz\w*|generat\w*|generate|draw|design|create|make|tayyorla\w*|rasm\w*\s*(qil|ber|kerak)|сгенерир\w*|нарису\w*|создай|сделай|подготовь)/i.test(normalized);
-    // Uzbek suffixes such as rasmni, rasmini and rasmlarini must trigger image generation.
+    const asksToCreate = /(yarat\w*|yas\w*|chiz\w*|generat\w*|yoz(?:ib)?\s*ber\w*|yoz\w*|tayyorla\w*|tuz\w*\s*ber|generate|draw|design|create|make|сгенерир\w*|нарису\w*|создай|сделай|подготовь)/i.test(normalized);
+    // Route explicit visual-creation requests to the image tool, not ordinary image discussion.
     const imageObject = /(?:rasm\w*|surat\w*|avatar\w*|logo\w*|poster\w*|wallpaper\w*|fon\w*|banner\w*|thumbnail\w*|cover\w*|ikonka\w*|icon\w*|illustratsiya\w*|chizma\w*|image\w*|picture\w*|illustration\w*|иллюстрац\w*|картинк\w*)/i.test(normalized);
-    const asksToViewOrAnalyze = /(rasm\w*\s*(haqida|to['’ʻ]?g['’ʻ]?risida|tahlil|tushuntir|tarjima|ko['’ʻ]?rsat|topib|qidir)|what does.*image|describe.*image|analy[sz]e.*image)/i.test(normalized);
-    if (imageObject && asksToCreate && !asksToViewOrAnalyze) {
+    const asksToViewOrAnalyze = /(rasm\w*\s*(haqida|to['’ʻ]?g['’ʻ]?risida|tahlil|tushuntir|tarjima|ko['’ʻ]?rsat|topib|qidir|ichida|dagi)|surat\w*\s*(haqida|tahlil|tasvirla)|what does.*image|describe.*image|analy[sz]e.*image)/i.test(normalized);
+    const explicitImageAction = /(?:rasm|surat|avatar|logo|poster|wallpaper|banner|illustratsiya|chizma|image|picture|illustration|картинк\w*|нарису\w*).{0,70}(?:yarat|yas|chiz|generat|tayyorla|create|draw|generate|design|make|сгенерир|создай|сделай)|(?:yarat|yas|chiz|generat|tayyorla|create|draw|generate|design|make|сгенерир|создай|сделай).{0,70}(?:rasm|surat|avatar|logo|poster|wallpaper|banner|illustratsiya|chizma|image|picture|illustration|картинк\w*)/i.test(normalized);
+    if (imageObject && asksToCreate && explicitImageAction && !asksToViewOrAnalyze) {
       return { id: uid(), mode: "image", prompt: text.trim() };
     }
-    const fileObject = /\b(fayl|hujjat|document|file|pdf|docx|word|excel|xlsx|csv|json|html|markdown|txt|rezyume|резюме|cv|hisobot|report|referat|prezentatsiya|presentation|slayd|slides|\.txt|\.md)\b/i.test(normalized);
-    if (fileObject && asksToCreate && !/(faylni|hujjatni)\s*(och|o['’ʻ]?qi|tahlil|ko['’ʻ]?r)/i.test(normalized)) {
+    const fileObject = /\b(fayl\w*|hujjat\w*|document|file|pdf|docx|word|excel|xlsx|csv|json|html|markdown|txt|rezyume|резюме|cv|hisobot|report|referat|prezentatsiya|presentation|slayd|slides|\.txt|\.md)\b/i.test(normalized);
+    if (fileObject && asksToCreate && !/(fayl\w*|hujjat\w*)\s*(och|o['’ʻ]?qi|tahlil|ko['’ʻ]?r|o‘qib)/i.test(normalized)) {
       const format = /\b(pdf|\.pdf|pdf format)\b/i.test(normalized) ? "pdf" : /\b(docx|word|rezyume|резюме|cv)\b/i.test(normalized) ? "docx" : /\b(excel|xlsx|csv|jadval|spreadsheet)\b/i.test(normalized) ? "csv" : /\b(json)\b/i.test(normalized) ? "json" : /\b(html|veb.?sahifa|web.?page|sayt)\b/i.test(normalized) ? "html" : /\b(md|markdown)\b|\.md\b/i.test(normalized) ? "md" : "txt";
       return { id: uid(), mode: "file", prompt: text.trim(), format };
     }
