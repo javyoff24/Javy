@@ -322,16 +322,40 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
         try {
           let hasContent = false;
           let completeAnswer = "";
-          for await (const chunk of completion as any) {
-            const delta = chunk.choices?.[0]?.delta?.content;
-            if (typeof delta === "string" && delta.length) {
-              hasContent = true;
-              completeAnswer += delta;
-              send({ type: "delta", content: delta });
+          let activeCompletion: any = completion;
+          let finishReason: string | null = null;
+          // Groq may stop a response at max_completion_tokens. Continue from the exact
+          // cutoff and stream the remaining text into the same UI message.
+          for (let continuation = 0; continuation <= 3; continuation++) {
+            finishReason = null;
+            for await (const chunk of activeCompletion) {
+              const choice = chunk.choices?.[0];
+              const delta = choice?.delta?.content;
+              if (typeof delta === "string" && delta.length) {
+                hasContent = true;
+                completeAnswer += delta;
+                send({ type: "delta", content: delta });
+              }
+              if (typeof choice?.finish_reason === "string") finishReason = choice.finish_reason;
             }
+            if (finishReason !== "length" || continuation === 3) break;
+            activeCompletion = await groq.chat.completions.create({
+              model,
+              temperature: 1,
+              max_completion_tokens: 3072,
+              reasoning_effort: reasoningEffort,
+              stream: true,
+              messages: [
+                ...baseMessages,
+                { role: "assistant", content: completeAnswer },
+                { role: "user", content: "Oldingi javobing token chegarasida uzilib qoldi. Aynan to'xtagan joyingdan davom et. Avvalgi matnni takrorlama, qayta boshlama va yakuniy xulosani faqat barcha kerakli fikrlarni tugatgach ber." },
+              ],
+            } as any);
           }
           if (!hasContent) send({ type: "error", error: "AI bo'sh javob qaytardi. Qayta urinib ko'ring." });
-          else {
+          else if (finishReason === "length") {
+            send({ type: "error", error: "Javob juda uzun bo‘lgani uchun to‘liq davom ettirib bo‘lmadi. Iltimos, savolni qismlarga bo‘lib yuboring." });
+          } else {
             if (cacheKey && completeAnswer.trim()) {
               answerCache.set(cacheKey, { answer: completeAnswer, expiresAt: Date.now() + ANSWER_CACHE_TTL });
               while (answerCache.size > ANSWER_CACHE_LIMIT) answerCache.delete(answerCache.keys().next().value!);
