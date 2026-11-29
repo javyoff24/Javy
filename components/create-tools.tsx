@@ -27,6 +27,9 @@ export default function CreateTools({ request, onComplete }: { request: CreateRe
   const [fileContent, setFileContent] = useState("");
   const [format, setFormat] = useState<Format>("md");
   const processedRequest = useRef("");
+  const imageUrlRef = useRef("");
+
+  useEffect(() => () => { if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current); }, []);
 
   useEffect(() => {
     if (!request || processedRequest.current === request.id) return;
@@ -42,10 +45,23 @@ export default function CreateTools({ request, onComplete }: { request: CreateRe
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ prompt: request.prompt.trim(), format: activeFormat, guestName }),
         });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Yaratishda xatolik yuz berdi.");
-        if (request.mode === "image") setImage(result.image);
-        else setFileContent(result.content);
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.error || "Yaratishda xatolik yuz berdi.");
+        }
+        if (request.mode === "image") {
+          const type = response.headers.get("content-type") || "";
+          if (!type.startsWith("image/")) throw new Error("Server rasm faylini qaytarmadi. Qayta urinib ko‘ring.");
+          const blob = await response.blob();
+          if (!blob.size) throw new Error("Yaratilgan rasm bo‘sh qaytdi. Qayta urinib ko‘ring.");
+          const imageUrl = URL.createObjectURL(blob);
+          if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
+          imageUrlRef.current = imageUrl;
+          setImage(imageUrl);
+        } else {
+          const result = await response.json();
+          setFileContent(result.content);
+        }
         onComplete?.({ mode: request.mode, success: true });
       } catch (err) {
         const message = err instanceof Error ? err.message : "Ulanishda xatolik. Qayta urinib ko‘ring.";
