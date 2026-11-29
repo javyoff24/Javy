@@ -10,12 +10,12 @@ import { getHourlyUsage, isAdmin, reserveHourlyUsage, usageSnapshot } from "../.
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const DEFAULT_MODEL = "openai/gpt-oss-20b";
 const answerCache = new Map<string, { answer: string; expiresAt: number }>();
 const ANSWER_CACHE_TTL = 10 * 60 * 1000;
 const ANSWER_CACHE_LIMIT = 100;
 const MODEL_PRESETS: Record<string,{model:string;reasoning:"low"|"medium"|"high";prompt:string}> = {
-  "javy": { model:"openai/gpt-oss-120b", reasoning:"medium", prompt:"Sen Javy asosiy modelisan: savolni puxta tahlil qil, aniq va foydali javob ber." },
+  "javy": { model:"openai/gpt-oss-20b", reasoning:"low", prompt:"Sen Javy asosiy modelisan: savolni puxta tahlil qil, aniq va foydali javob ber." },
   "javy-beta": { model:"openai/gpt-oss-20b", reasoning:"low", prompt:"Sen Javy Beta modelisan: tez, ixcham va aniq javob ber; muhim tafsilotlarni tashlab ketma." },
   "javy-code": { model:"openai/gpt-oss-120b", reasoning:"high", prompt:"Sen Javy Code modelisan: dasturlashda tajribali muhandis kabi ishlagin. Kodni to‘liq, xavfsiz va ishga tushadigan yoz; kod blokining tilini aniq ko‘rsat; edge-case va xatolarni hisobga ol." },
 };
@@ -178,15 +178,25 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
   });
 
   const selectedPreset = typeof body.model === "string" ? MODEL_PRESETS[body.model] : undefined;
-  const legacyModel = body.model === "openai/gpt-oss-20b" ? "openai/gpt-oss-20b" : DEFAULT_MODEL;
-  const modelPreset = selectedPreset || { model:legacyModel, reasoning:"medium" as const, prompt:"" };
-  const model = imageParts.length ? "qwen/qwen3.8-27b" : modelPreset.model;
+  const legacyModel = body.model === "openai/gpt-oss-120b" ? "openai/gpt-oss-120b" : DEFAULT_MODEL;
+  const modelPreset = selectedPreset || { model:legacyModel, reasoning:"low" as const, prompt:"" };
   const userMemory = typeof body.memory === "string" ? body.memory.trim().slice(0,2000) : "";
   const customPrompt = (typeof body.systemPrompt === "string" ? body.systemPrompt.slice(0, 700).trim() : "") +
     " Formulalarni inline $...$ yoki alohida $...$ ko'rinishida yoz; kod blokiga joylama.";
   const userMessages = messages.filter((message: any) => message.role === "user");
   const lastUserMessage = userMessages[userMessages.length - 1];
   const lastText = String(lastUserMessage?.content || "").trim();
+  // Route only clearly demanding requests to the larger model; do not spend tokens on a second classifier call.
+  const isComplexRequest = lastText.length > 500 ||
+    /(?:^|\\n)\\s*(?:[2-9]|1[0-9])[.)]\\s/m.test(lastText) ||
+    /(batafsil|bosqichma.?bosqich|chuqur tahlil|isbotla|isbotlab|yechib ber|tenglama|integral|hosila|algoritm|debug|refactor|arxitektura|murakkab|solishtir|taqqosla|reja tuz|to'liq kod|full code|implement|bug fix|optimizatsiya)/i.test(lastText);
+  const useLargeModel = body.model === "javy" && isComplexRequest;
+  const model = imageParts.length
+    ? "qwen/qwen3.8-27b"
+    : useLargeModel
+      ? "openai/gpt-oss-120b"
+      : modelPreset.model;
+  const reasoningEffort = useLargeModel ? "high" : modelPreset.reasoning;
   const isGenericSearchFollowUp = /^(qidir(?:ib)?\s*(ber|qo['’ʻ]?y|chi)|qidirib\s*ber|internetdan\s*qidir|qidir|izla(?:b)?(?:\s*ber)?|izlab\s*ber|internetdan\s*izla|qidirib\s*ko['’ʻ]?r|qidirib\s*top|topib\s*ber|ko['’ʻ]?r|qarab\s*ko['’ʻ]?r|tekshir|yana\s*qidir|search|search\s*it|look\s*it\s*up|find\s*it|поищи|найди|проверь)[!.? ]*$/i.test(lastText);
   const explicitSearchIntent = /internet|web search|search the web|qidir\w*|qid\w*|izla\w*|topib\s*ber|qidirib\s*ber/i.test(lastText);
   const previousTopic = [...userMessages.slice(0, -1)].reverse().find((message: any) => {
@@ -290,7 +300,7 @@ export const POST = monitoredApi("POST /api/chat", async (request, requestId) =>
       model,
       temperature: 1,
       max_completion_tokens: /batafsil|bosqichma|deep research|chuqur tadqiqot|to'liq kod/i.test(lastText) ? 2048 : /(kod|code|debug|tahlil qil|solishtir|taqqosla|reja tuz)/i.test(lastText) || lastText.length > 500 ? 1024 : 512,
-      reasoning_effort: modelPreset.reasoning,
+      reasoning_effort: reasoningEffort,
       stream: true,
       messages: baseMessages,
     } as any);
