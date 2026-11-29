@@ -1,10 +1,11 @@
 import { auth } from "../../../auth";
 import { getHourlyUsage, isAdmin, usageSnapshot } from "../../lib/usage-limits";
+import { monitoredApi } from "../../lib/api-monitor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = monitoredApi("GET /api/usage", async (request, requestId) => {
   const session = await auth();
   const url = new URL(request.url);
   const guestId = url.searchParams.get("guestId") || "";
@@ -14,5 +15,9 @@ export async function GET(request: Request) {
   const admin = isAdmin(session?.user?.email, guestName);
   const chatUsed = Math.max(0, Math.min(30, Number(url.searchParams.get("chatUsed")) || 0));
   const hourlyUsed = admin ? 0 : await getHourlyUsage(identity);
-  return Response.json({ usage: usageSnapshot(hourlyUsed, chatUsed, admin), storage: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_KV_REST_API_URL || process.env.KV_REST_API_URL ? "redis" : "local" }, { headers: { "Cache-Control": "no-store" } });
-}
+  return Response.json({
+    usage: usageSnapshot(hourlyUsed, chatUsed, admin),
+    storage: process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_KV_REST_API_URL || process.env.KV_REST_API_URL ? "redis" : "local",
+    requestId,
+  }, { headers: { "Cache-Control": "no-store" } });
+});
