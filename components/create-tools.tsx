@@ -27,9 +27,6 @@ export default function CreateTools({ request, onComplete }: { request: CreateRe
   const [fileContent, setFileContent] = useState("");
   const [format, setFormat] = useState<Format>("md");
   const processedRequest = useRef("");
-  const imageUrlRef = useRef("");
-
-  useEffect(() => () => { if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current); }, []);
 
   useEffect(() => {
     if (!request || processedRequest.current === request.id) return;
@@ -50,14 +47,11 @@ export default function CreateTools({ request, onComplete }: { request: CreateRe
           throw new Error(result.error || "Yaratishda xatolik yuz berdi.");
         }
         if (request.mode === "image") {
-          const type = response.headers.get("content-type") || "";
-          if (!type.startsWith("image/")) throw new Error("Server rasm faylini qaytarmadi. Qayta urinib ko‘ring.");
-          const blob = await response.blob();
-          if (!blob.size) throw new Error("Yaratilgan rasm bo‘sh qaytdi. Qayta urinib ko‘ring.");
-          const imageUrl = URL.createObjectURL(blob);
-          if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
-          imageUrlRef.current = imageUrl;
-          setImage(imageUrl);
+          const result = await response.json();
+          if (typeof result.imageUrl !== "string" || !/^https:\/\//i.test(result.imageUrl) || result.stored !== true) {
+            throw new Error("Server rasmni bulutga saqlangan havola bilan qaytarmadi. Qayta urinib ko‘ring.");
+          }
+          setImage(result.imageUrl);
         } else {
           const result = await response.json();
           setFileContent(result.content);
@@ -102,7 +96,7 @@ export default function CreateTools({ request, onComplete }: { request: CreateRe
     </div> : error ? <div className="px-4 py-3 text-sm text-rose-600 dark:text-rose-300">{error}</div> : image ? <div className="p-3">
       <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><ImageIcon size={17}/> Rasm tayyor</div>
       <img src={image} alt="Javy yaratgan rasm" className="max-h-[520px] w-full rounded-xl border border-slate-200 object-contain dark:border-white/10"/>
-      <a href={image} download="javy-image.png" className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"><Download size={16}/> Rasmni saqlash</a>
+      <a href={image} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/5"><Download size={16}/> Rasmni saqlash</a>
     </div> : fileContent ? <div className="flex items-center gap-3 p-3">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10"><FileText size={21}/></span>
       <span className="min-w-0 flex-1"><strong className="block text-sm">Fayl tayyor</strong><span className="text-xs text-slate-500 dark:text-slate-400">javy-yaratgan-fayl.{format}</span></span>
