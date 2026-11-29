@@ -247,6 +247,22 @@ export default function Home() {
   useEffect(()=>{ bottomRef.current?.scrollIntoView({behavior:"smooth"}); },[messages,busy]);
   useEffect(()=>()=>{ if(typeof window!=="undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); },[]);
 
+  function addSelectedFiles(incoming: File[]) {
+    const supported = incoming.filter(file => {
+      const ext = file.name.toLowerCase().split(".").pop() || "";
+      const valid = ["jpg","jpeg","png","webp","pdf","docx","txt","md","csv"].includes(ext);
+      if (!valid) setError(file.name + " formati qo‘llab-quvvatlanmaydi. JPG, PNG, WEBP, PDF, DOCX, TXT, MD yoki CSV tanlang.");
+      return valid;
+    });
+    const small = supported.filter(file => file.size <= 2 * 1024 * 1024);
+    if (small.length !== supported.length) setError("Har bir biriktirma 2 MB dan kichik bo‘lishi kerak.");
+    const merged = [...files, ...small].slice(0, 3);
+    if (merged.length < files.length + small.length) setError("Bir xabarga ko‘pi bilan 3 ta fayl biriktirish mumkin.");
+    if (merged.reduce((sum, file) => sum + file.size, 0) > 2_500_000) { setError("Bir xabardagi barcha fayllar jami 2.5 MB dan oshmasin."); return; }
+    setFiles(merged); setAttachMenuOpen(false);
+  }
+  function formatFileSize(bytes: number) { return bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / (1024 * 1024)).toFixed(1) + " MB"; }
+
   function localHourlyUsage() { try { const bucket = Math.floor(Date.now() / 3_600_000); return Number(localStorage.getItem("javy-hourly-usage-" + bucket) || 0); } catch { return 0; } }
   function bumpLocalHourlyUsage() { try { const bucket = Math.floor(Date.now() / 3_600_000); const key = "javy-hourly-usage-" + bucket; const next = Math.min(50, Number(localStorage.getItem(key) || 0) + 1); localStorage.setItem(key, String(next)); return next; } catch { return 0; } }
 
@@ -534,9 +550,9 @@ export default function Home() {
           {error&&<div className="mx-auto mb-3 max-w-3xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">{error}</div>}
         </div>
         <div className={`composer-area ${sidebar?"hidden md:block":""}`}>
-          <input ref={imageInputRef} type="file" multiple accept="image/*" className="hidden" onChange={e=>{const incoming=Array.from(e.target.files||[]);const allowed=incoming.filter(f=>f.size<=2*1024*1024);if(allowed.length!==incoming.length)setError("Har bir rasm 2 MB dan kichik bo‘lishi kerak.");const merged=[...files,...allowed].slice(0,3);if(merged.reduce((sum,f)=>sum+f.size,0)>2_500_000)setError("Bir xabardagi fayllar jami 2.5 MB dan oshmasin.");else setFiles(merged);e.target.value="";setAttachMenuOpen(false);}}/>
-          <input ref={fileInputRef} type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv" className="hidden" onChange={e=>{const incoming=Array.from(e.target.files||[]);const allowed=incoming.filter(f=>f.size<=2*1024*1024);if(allowed.length!==incoming.length)setError("Har bir fayl 2 MB dan kichik bo‘lishi kerak.");const merged=[...files,...allowed].slice(0,3);if(merged.reduce((sum,f)=>sum+f.size,0)>2_500_000)setError("Bir xabardagi fayllar jami 2.5 MB dan oshmasin.");else setFiles(merged);e.target.value="";setAttachMenuOpen(false);}}/>
-          {files.length>0&&<div className="composer-attachments">{files.map((f,i)=><div key={f.name+i} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#2b2b2b]"><button onClick={()=>openFileViewer(f)} className="flex min-w-0 items-center gap-2"><span className="truncate max-w-[150px]">{f.name}</span><Eye size={14}/></button><button onClick={()=>setFiles(old=>old.filter((_,j)=>j!==i))} aria-label="Faylni olib tashlash"><X size={14}/></button></div>)}</div>}
+          <input ref={imageInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="hidden" onChange={e=>{addSelectedFiles(Array.from(e.target.files||[]));e.target.value="";}}/>
+          <input ref={fileInputRef} type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv" className="hidden" onChange={e=>{addSelectedFiles(Array.from(e.target.files||[]));e.target.value="";}}/>
+          {files.length>0&&<div className="composer-attachments">{files.map((f,i)=><div key={f.name+i} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-[#2b2b2b]"><button onClick={()=>openFileViewer(f)} className="flex min-w-0 items-center gap-2"><span className="truncate max-w-[150px]">{f.name}<small className="ml-1 text-slate-400">{formatFileSize(f.size)}</small></span><Eye size={14}/></button><button onClick={()=>setFiles(old=>old.filter((_,j)=>j!==i))} aria-label="Faylni olib tashlash"><X size={14}/></button></div>)}</div>}
           <div className="composer-shell">
             <textarea ref={inputRef} value={input} onChange={e=>{const el=e.currentTarget;setInput(el.value);el.style.height="auto";el.style.height=Math.min(el.scrollHeight,160)+"px";}} onFocus={()=>{document.querySelector(".composer-shell")?.scrollIntoView({block:"nearest",behavior:"smooth"});}} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia("(min-width: 641px)").matches){e.preventDefault();sendMessage();}}} placeholder="Javy'ga xabar yuboring..." rows={1} className="chat-input" />
             <div className="composer-toolbar">
