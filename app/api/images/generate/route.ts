@@ -130,14 +130,48 @@ export const POST = monitoredApi("POST /api/images/generate", async (request, re
     return Response.json({ error: "Yaratilgan rasm hajmi noto‘g‘ri.", requestId }, { status: 502 });
   }
 
-  // Return the image as binary instead of a large base64 JSON payload.
-  return new Response(new Uint8Array(imageBytes), {
+  // Store the generated image permanently in Cloudflare Images.
+  // The API token must include both Workers AI:Read and Cloudflare Images:Edit permissions.
+  const uploadForm = new FormData();
+  uploadForm.append("file", new Blob([new Uint8Array(imageBytes)], { type: outputType }), "javy-generated-image." + (outputType === "image/png" ? "png" : outputType === "image/webp" ? "webp" : "jpg"));
+  uploadForm.append("requireSignedURLs", "false");
+  uploadForm.append("metadata", JSON.stringify({ source: "javy-ai", requestId }));
+  let stored: Response;
+  try {
+    stored = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/images/v1`, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + apiToken },
+      body: uploadForm,
+      signal: AbortSignal.timeout(25_000),
+      cache: "no-store",
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ type: "javy_image_storage_error", requestId, error: error instanceof Error ? error.message.slice(0, 180) : String(error) }));
+    return Response.json({ error: "Rasm yaratildi, lekin Cloudflare bulutiga saqlab bo‘lmadi. API tokenida Cloudflare Images:Edit ruxsatini yoqing.", requestId }, { status: 502 });
+  }
+  const storedPayload: any = await stored.json().catch(() => null);
+  const storedImage = storedPayload?.result;
+  const imageUrl = Array.isArray(storedImage?.variants)
+    ? storedImage.variants.find((variant: unknown) => typeof variant === "string" && variant.endsWith("/public")) || storedImage.variants.find((variant: unknown) => typeof variant === "string")
+    : "";
+  if (!stored.ok || !storedPayload?.success || !imageUrl) {
+    const detail = Array.isArray(storedPayload?.errors) ? storedPayload.errors.map((item: any) => item?.message).filter(Boolean).join("; ") : "";
+    console.error(JSON.stringify({ type: "javy_image_storage_error", requestId, status: stored.status, detail: detail.slice(0, 350) }));
+    return Response.json({
+      error: stored.status === 403
+        ? "Cloudflare tokenida Images:Edit ruxsati yo‘q. Token ruxsatlariga Cloudflare Images:Edit qo‘shing."
+        : "Rasm yaratildi, ammo bulutga saqlash amalga oshmadi. Cloudflare Images sozlamalarini tekshiring.",
+      requestId,
+    }, { status: 502 });
+  }
+
+  return Response.json({
+    imageUrl,
+    imageId: storedImage.id,
+    stored: true,
+    requestId,
+  }, {
     status: 200,
-    headers: {
-      "Content-Type": outputType,
-      "Content-Length": String(imageBytes.length),
-      "Cache-Control": "no-store",
-      "X-Request-Id": requestId,
-    },
+    headers: { "Cache-Control": "no-store", "X-Request-Id": requestId },
   });
 });
