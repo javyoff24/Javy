@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="42" fill="#111827"/><path d="M119 42H73v108h46v-17H93v-29h26V87H93V59h26z" fill="#fff"/><circle cx="142" cy="141" r="9" fill="#3b82f6"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="110 45 160 160">
+  <title>Javy AI</title>
+  <rect x="110" y="45" width="160" height="160" fill="#000000"/>
+  <path d="M257.6 106.9 A70 70 0 1 1 208.1 57.4" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="190" cy="125" r="24" fill="#3B82F6"/>
+  <circle cx="239.5" cy="75.5" r="8" fill="#3B82F6"/>
+</svg>
